@@ -4,6 +4,7 @@ from config import Config
 from app.extensions import db, migrate, login_manager, csrf
 from app.auth import auth
 from app.reports import reports as reports_blueprint
+from app.lender import lender as lender_blueprint
 import app.models  # noqa: F401
 
 
@@ -33,9 +34,11 @@ def create_app(config_class=Config):
     # Load route decorators before registering the blueprints.
     from app.auth import routes  # noqa: F401
     from app.reports import routes as reports_routes  # noqa: F401
+    from app.lender import routes as lender_routes  # noqa: F401
 
     app.register_blueprint(auth)
     app.register_blueprint(reports_blueprint)
+    app.register_blueprint(lender_blueprint)
     from app.auth.commands import create_owner
 
     app.cli.add_command(create_owner)
