@@ -1,0 +1,246 @@
+{% extends "base.html" %}
+
+{% block title %}Application #{{ loan.id }} | LendLink{% endblock %}
+
+{% block content %}
+<a href="{{ url_for('lender.applications', lender_id=loan.lender_id) }}">Back to applications</a>
+
+<h1 class="h2 mt-4 mb-1">Application #{{ loan.id }}</h1>
+<p class="text-muted mb-4">
+    {{ loan.lender.name }} · Status: <strong>{{ loan.status | title }}</strong>
+</p>
+
+<div class="row g-3">
+    <section class="col-lg-6">
+        <div class="card shadow-sm h-100">
+            <div class="card-body">
+                <h2 class="h5 mb-3">Borrower</h2>
+                <dl class="row mb-0">
+                    <dt class="col-sm-4">Name</dt>
+                    <dd class="col-sm-8">{{ loan.borrower.first_name }} {{ loan.borrower.last_name }}</dd>
+                    <dt class="col-sm-4">Email</dt>
+                    <dd class="col-sm-8">{{ loan.borrower.user.email }}</dd>
+                    <dt class="col-sm-4">Phone</dt>
+                    <dd class="col-sm-8">{{ loan.borrower.phone or "Not provided" }}</dd>
+                    <dt class="col-sm-4">Address</dt>
+                    <dd class="col-sm-8 mb-0">{{ loan.borrower.address or "Not provided" }}</dd>
+                </dl>
+            </div>
+        </div>
+    </section>
+
+    <section class="col-lg-6">
+        <div class="card shadow-sm h-100">
+            <div class="card-body">
+                <h2 class="h5 mb-3">Loan terms</h2>
+                <dl class="row mb-0">
+                    <dt class="col-sm-5">Principal</dt>
+                    <dd class="col-sm-7">{{ "{:,.2f}".format(loan.principal) }}</dd>
+                    <dt class="col-sm-5">Monthly interest</dt>
+                    <dd class="col-sm-7">{{ "{:.4f}".format(loan.monthly_interest_rate) }}%</dd>
+                    <dt class="col-sm-5">Term</dt>
+                    <dd class="col-sm-7">{{ loan.term_months }} months</dd>
+                    <dt class="col-sm-5">Applied on</dt>
+                    <dd class="col-sm-7">{{ loan.created_at.strftime("%b %d, %Y") }}</dd>
+                    {% if loan.approved_at %}
+                        <dt class="col-sm-5">Approved on</dt>
+                        <dd class="col-sm-7">{{ loan.approved_at.strftime("%b %d, %Y") }}</dd>
+                    {% endif %}
+                    {% if loan.disbursed_at %}
+                        <dt class="col-sm-5">Disbursed on</dt>
+                        <dd class="col-sm-7">{{ loan.disbursed_at.strftime("%b %d, %Y") }}</dd>
+                    {% endif %}
+                </dl>
+            </div>
+        </div>
+    </section>
+</div>
+
+{% if loan.status == "rejected" and loan.rejection_reason %}
+    <div class="alert alert-secondary mt-4 mb-0">
+        <strong>Rejection reason:</strong> {{ loan.rejection_reason }}
+    </div>
+{% endif %}
+
+{% if estimate %}
+    <section class="card shadow-sm mt-4">
+        <div class="card-body">
+            <h2 class="h5 mb-3">Estimate for the requested terms</h2>
+            <dl class="row mb-0">
+                <dt class="col-sm-4">Monthly payment</dt>
+                <dd class="col-sm-8">{{ "{:,.2f}".format(estimate.regular_installment) }}</dd>
+                <dt class="col-sm-4">Total interest</dt>
+                <dd class="col-sm-8">{{ "{:,.2f}".format(estimate.total_interest) }}</dd>
+                <dt class="col-sm-4">Total to repay</dt>
+                <dd class="col-sm-8 mb-0">{{ "{:,.2f}".format(estimate.total_repayment) }}</dd>
+            </dl>
+        </div>
+    </section>
+{% endif %}
+{% if approve_form and loan.status == "pending" %}
+    <section class="card shadow-sm mt-4">
+        <div class="card-body">
+            <h2 class="h5 mb-1">Approve application</h2>
+            <p class="text-muted">
+                Confirm the terms. The repayment schedule is created from these values.
+            </p>
+
+            <form method="post" action="{{ url_for('lender.approve_application', loan_id=loan.id) }}">
+                {{ approve_form.hidden_tag() }}
+
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        {{ approve_form.principal.label(class="form-label") }}
+                        {{ approve_form.principal(class="form-control") }}
+                        {% for error in approve_form.principal.errors %}
+                            <div class="text-danger">{{ error }}</div>
+                        {% endfor %}
+                    </div>
+
+                    <div class="col-md-6">
+                        {{ approve_form.monthly_interest_rate.label(class="form-label") }}
+                        {{ approve_form.monthly_interest_rate(class="form-control") }}
+                        {% for error in approve_form.monthly_interest_rate.errors %}
+                            <div class="text-danger">{{ error }}</div>
+                        {% endfor %}
+                    </div>
+
+                    <div class="col-md-6">
+                        {{ approve_form.term_months.label(class="form-label") }}
+                        {{ approve_form.term_months(class="form-control") }}
+                        {% for error in approve_form.term_months.errors %}
+                            <div class="text-danger">{{ error }}</div>
+                        {% endfor %}
+                    </div>
+
+                    <div class="col-md-6">
+                        {{ approve_form.first_due_date.label(class="form-label") }}
+                        {{ approve_form.first_due_date(class="form-control") }}
+                        {% for error in approve_form.first_due_date.errors %}
+                            <div class="text-danger">{{ error }}</div>
+                        {% endfor %}
+                    </div>
+                </div>
+
+                {{ approve_form.submit(class="btn btn-success mt-3") }}
+            </form>
+        </div>
+    </section>
+{% endif %}
+
+{% if reject_form and loan.status == "pending" %}
+    <section class="card shadow-sm mt-4">
+        <div class="card-body">
+            <h2 class="h5 mb-1">Reject application</h2>
+            <p class="text-muted">
+                Give a short reason. A rejected application cannot be approved later.
+            </p>
+
+            <form method="post" action="{{ url_for('lender.reject_application', loan_id=loan.id) }}">
+                {# Own id: the approve form above already uses the id "csrf_token". #}
+                {{ reject_form.csrf_token(id="reject_csrf_token") }}
+
+                <div class="mb-3">
+                    {{ reject_form.reason.label(class="form-label") }}
+                    {{ reject_form.reason(class="form-control", rows=3) }}
+                    {% for error in reject_form.reason.errors %}
+                        <div class="text-danger">{{ error }}</div>
+                    {% endfor %}
+                </div>
+
+                {{ reject_form.reject(class="btn btn-outline-danger") }}
+            </form>
+        </div>
+    </section>
+{% endif %}
+
+{% if loan.disbursement %}
+    <section class="card shadow-sm mt-4">
+        <div class="card-body">
+            <h2 class="h5 mb-3">Disbursement</h2>
+            <dl class="row mb-0">
+                <dt class="col-sm-4">Amount released</dt>
+                <dd class="col-sm-8">{{ "{:,.2f}".format(loan.disbursement.amount) }}</dd>
+                <dt class="col-sm-4">Released on</dt>
+                <dd class="col-sm-8">{{ released_at.strftime("%b %d, %Y %I:%M %p") }} (Philippine time)</dd>
+                <dt class="col-sm-4">Reference number</dt>
+                <dd class="col-sm-8 mb-0">{{ loan.disbursement.reference_number or "None" }}</dd>
+            </dl>
+        </div>
+    </section>
+{% elif disburse_form and loan.status == "approved" %}
+    <section class="card shadow-sm mt-4">
+        <div class="card-body">
+            <h2 class="h5 mb-1">Record disbursement</h2>
+            <p class="text-muted">
+                Record the money after it is released to the borrower. The amount must equal
+                the approved principal. The loan then becomes active.
+            </p>
+
+            <form method="post" action="{{ url_for('lender.disburse_application', loan_id=loan.id) }}">
+                {{ disburse_form.hidden_tag() }}
+
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        {{ disburse_form.amount.label(class="form-label") }}
+                        {{ disburse_form.amount(class="form-control") }}
+                        {% for error in disburse_form.amount.errors %}
+                            <div class="text-danger">{{ error }}</div>
+                        {% endfor %}
+                    </div>
+
+                    <div class="col-md-4">
+                        {{ disburse_form.disbursed_at.label(class="form-label") }}
+                        {{ disburse_form.disbursed_at(class="form-control") }}
+                        {% for error in disburse_form.disbursed_at.errors %}
+                            <div class="text-danger">{{ error }}</div>
+                        {% endfor %}
+                    </div>
+
+                    <div class="col-md-4">
+                        {{ disburse_form.reference_number.label(class="form-label") }}
+                        {{ disburse_form.reference_number(class="form-control") }}
+                        {% for error in disburse_form.reference_number.errors %}
+                            <div class="text-danger">{{ error }}</div>
+                        {% endfor %}
+                    </div>
+                </div>
+
+                {{ disburse_form.disburse(class="btn btn-primary mt-3") }}
+            </form>
+        </div>
+    </section>
+{% endif %}
+
+<h2 class="h5 mt-4">Repayment schedule</h2>
+{% if loan.installments %}
+    <div class="table-responsive">
+        <table class="table table-striped align-middle">
+            <thead>
+                <tr>
+                    <th scope="col">#</th>
+                    <th scope="col">Due date</th>
+                    <th scope="col" class="text-end">Amount due</th>
+                    <th scope="col" class="text-end">Paid</th>
+                    <th scope="col">Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in loan.installments %}
+                    <tr>
+                        <td>{{ item.installment_number }}</td>
+                        <td>{{ item.due_date.strftime("%b %d, %Y") }}</td>
+                        <td class="text-end">{{ "{:,.2f}".format(item.amount_due) }}</td>
+                        <td class="text-end">{{ "{:,.2f}".format(item.amount_paid) }}</td>
+                        <td>{{ item.status | title }}</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+{% elif loan.status == "pending" %}
+    <p>The repayment schedule is created when the application is approved.</p>
+{% else %}
+    <p>There is no repayment schedule for this loan.</p>
+{% endif %}
+{% endblock %}

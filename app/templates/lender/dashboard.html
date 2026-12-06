@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+
+{% block title %}Lender dashboard | LendLink{% endblock %}
+
+{% block content %}
+<h1 class="h2 mb-4">Lender dashboard</h1>
+
+{% for lender in lenders %}
+    <section class="card shadow-sm mb-3">
+        <div class="card-body">
+            <h2 class="h5">{{ lender.name }}</h2>
+            <p><strong>Status:</strong> {{ lender.status | title }}</p>
+            <p>{{ lender.description or "No description provided." }}</p>
+
+            <a
+                class="btn btn-outline-primary me-2"
+                href="{{ url_for('lender.profile', lender_id=lender.id) }}"
+            >
+                Manage profile
+            </a>
+            <a
+                class="btn btn-primary"
+                href="{{ url_for('lender.applications', lender_id=lender.id) }}"
+            >
+                View applications
+            </a>
+        </div>
+    </section>
+{% else %}
+    <p>No lender profiles are associated with your account.</p>
+{% endfor %}
+{% endblock %}

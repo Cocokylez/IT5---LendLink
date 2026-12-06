@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+
+{% block title %}Loan applications | LendLink{% endblock %}
+
+{% block content %}
+<a href="{{ url_for('lender.dashboard') }}">Back to dashboard</a>
+
+<h1 class="h2 mt-4">Loan applications</h1>
+<p>{{ lender.name }}</p>
+
+{% if applications %}
+<div class="table-responsive">
+    <table class="table table-striped align-middle">
+        <thead>
+            <tr>
+                <th scope="col">Application</th>
+                <th scope="col">Borrower</th>
+                <th scope="col" class="text-end">Principal</th>
+                <th scope="col" class="text-end">Monthly interest</th>
+                <th scope="col">Term</th>
+                <th scope="col">Status</th>
+                <th scope="col"><span class="visually-hidden">Actions</span></th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for loan in applications %}
+                <tr>
+                    <th scope="row">#{{ loan.id }}</th>
+                    <td>
+                        {{ loan.borrower.first_name }}
+                        {{ loan.borrower.last_name }}
+                    </td>
+                    <td class="text-end">
+                        {{ "{:,.2f}".format(loan.principal) }}
+                    </td>
+                    <td class="text-end">
+                        {{ "{:.4f}".format(loan.monthly_interest_rate) }}%
+                    </td>
+                    <td>{{ loan.term_months }} months</td>
+                    <td>{{ loan.status | title }}</td>
+                    <td class="text-end">
+                        <a
+                            class="btn btn-sm btn-outline-primary"
+                            href="{{ url_for('lender.application', loan_id=loan.id) }}"
+                        >
+                            Review
+                        </a>
+                    </td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+    <p>No loan applications have been submitted to this lender.</p>
+{% endif %}
+{% endblock %}
