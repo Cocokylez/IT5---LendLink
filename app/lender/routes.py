@@ -7,6 +7,7 @@ from app.extensions import db
 from app.lender import lender
 from app.lender.forms import LenderProfileForm
 from app.models import Lender, Loan, User
+from app.services.loan_calculator import calculate_loan
 
 
 @lender.get("/")
@@ -93,4 +94,38 @@ def applications(lender_id):
         "lender/applications.html",
         lender=owned_lender,
         applications=loans,
+    )
+
+
+@lender.get("/applications/<int:loan_id>")
+@login_required
+def application(loan_id):
+    if not current_user.has_role(User.ROLE_OWNER):
+        abort(403)
+
+    loan = db.first_or_404(
+        db.select(Loan)
+        .join(Loan.lender)
+        .where(
+            Loan.id == loan_id,
+            Lender.owner_user_id == current_user.id,
+        )
+    )
+
+    estimate = None
+
+    if loan.status == "pending":
+        try:
+            estimate = calculate_loan(
+                loan.principal,
+                loan.monthly_interest_rate,
+                loan.term_months,
+            )
+        except ValueError:
+            estimate = None
+
+    return render_template(
+        "lender/application.html",
+        loan=loan,
+        estimate=estimate,
     )
