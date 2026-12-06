@@ -16,7 +16,7 @@ def approved_loan(session, pending_loan, active_loan):
 
     approve_loan(
         loan_id=loan_id,
-        actor_user_id=active_loan["staff_user_id"],
+        actor_user_id=active_loan["owner_user_id"],
         approved_principal=Decimal("10000.00"),
         monthly_interest_rate=Decimal("2"),
         term_months=6,
@@ -35,7 +35,7 @@ def test_disbursement_activates_approved_loan(
         disbursed_at=datetime(
             2026, 11, 29, 10, 0, tzinfo=timezone.utc
         ),
-        recorded_by_user_id=active_loan["staff_user_id"],
+        recorded_by_user_id=active_loan["owner_user_id"],
         reference_number="DISB-001",
     )
 
@@ -56,7 +56,7 @@ def test_duplicate_disbursement_is_rejected(
         "disbursed_at": datetime(
             2026, 11, 29, 10, 0, tzinfo=timezone.utc
         ),
-        "recorded_by_user_id": active_loan["staff_user_id"],
+        "recorded_by_user_id": active_loan["owner_user_id"],
     }
 
     record_disbursement(**arguments)
@@ -85,7 +85,7 @@ def test_wrong_disbursement_amount_is_rejected(
             disbursed_at=datetime(
                 2026, 11, 29, 10, 0, tzinfo=timezone.utc
             ),
-            recorded_by_user_id=active_loan["staff_user_id"],
+            recorded_by_user_id=active_loan["owner_user_id"],
         )
 
     session.expire_all()

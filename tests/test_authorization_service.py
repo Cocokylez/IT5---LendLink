@@ -10,7 +10,7 @@ from app.services.authorization_service import (
 
 def test_owner_can_manage_own_lender(active_loan):
     assert can_manage_lender(
-        active_loan["staff_user_id"],
+        active_loan["owner_user_id"],
         1,
     ) is True
 
@@ -32,14 +32,14 @@ def test_other_user_cannot_manage_lender(session, active_loan):
 
 def test_nonexistent_lender_is_denied(active_loan):
     assert can_manage_lender(
-        active_loan["staff_user_id"],
+        active_loan["owner_user_id"],
         99999,
     ) is False
 
 
 def test_owner_passes_access_check(active_loan):
     require_lender_access(
-        active_loan["staff_user_id"],
+        active_loan["owner_user_id"],
         1,
     )
 

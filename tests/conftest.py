@@ -39,11 +39,8 @@ def session(app):
 
 @pytest.fixture
 def active_loan(session):
-    staff = User(
-        email="staff@example.com",
-        role="staff",
-    )
-    staff.set_password("test-password")
+    owner = User(email="owner@example.com", role=User.ROLE_OWNER)
+    owner.set_password("test-password")
 
     borrower_user = User(
         email="borrower@example.com",
@@ -51,13 +48,13 @@ def active_loan(session):
     )
     borrower_user.set_password("test-password")
 
-    session.add_all([staff, borrower_user])
+    session.add_all([owner, borrower_user])
     session.flush()
 
     lender = Lender(
         name="Test Lender",
         status="approved",
-        owner_user_id=staff.id,
+        owner_user_id=owner.id,
     )
     session.add(lender)
     session.flush()
@@ -103,7 +100,7 @@ def active_loan(session):
 
     return {
         "loan_id": loan.id,
-        "staff_user_id": staff.id,
+        "owner_user_id": owner.id,
         "installment_ids": [
             item.id for item in loan.installments
         ],

@@ -35,6 +35,13 @@ class User(UserMixin, db.Model):
         default=lambda: datetime.now(timezone.utc),
     )
 
+    __table_args__ = (
+        db.CheckConstraint(
+            "role IN ('borrower', 'owner')",
+            name="ck_users_valid_role",
+        ),
+    )
+
     borrower_profile = db.relationship(
         "BorrowerProfile",
         back_populates="user",

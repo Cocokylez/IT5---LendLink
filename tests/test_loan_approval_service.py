@@ -31,7 +31,7 @@ def test_approval_creates_repayment_schedule(
 ):
     loan = approve_loan(
         loan_id=pending_loan,
-        actor_user_id=active_loan["staff_user_id"],
+        actor_user_id=active_loan["owner_user_id"],
         approved_principal=Decimal("10000.00"),
         monthly_interest_rate=Decimal("2"),
         term_months=6,
@@ -66,7 +66,7 @@ def test_cannot_approve_same_loan_twice(
 ):
     approve_loan(
         loan_id=pending_loan,
-        actor_user_id=active_loan["staff_user_id"],
+        actor_user_id=active_loan["owner_user_id"],
         approved_principal=Decimal("10000.00"),
         monthly_interest_rate=Decimal("2"),
         term_months=6,
@@ -76,7 +76,7 @@ def test_cannot_approve_same_loan_twice(
     with pytest.raises(ValueError, match="Only pending loans"):
         approve_loan(
             loan_id=pending_loan,
-            actor_user_id=active_loan["staff_user_id"],
+            actor_user_id=active_loan["owner_user_id"],
             approved_principal=Decimal("10000.00"),
             monthly_interest_rate=Decimal("2"),
             term_months=6,
@@ -90,7 +90,7 @@ def test_invalid_principal_does_not_approve_loan(
     with pytest.raises(ValueError, match="Principal"):
         approve_loan(
             loan_id=pending_loan,
-            actor_user_id=active_loan["staff_user_id"],
+            actor_user_id=active_loan["owner_user_id"],
             approved_principal=0,
             monthly_interest_rate=Decimal("2"),
             term_months=6,
