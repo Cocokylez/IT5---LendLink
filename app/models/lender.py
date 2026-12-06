@@ -33,3 +33,8 @@ class Lender(db.Model):
         "User",
         back_populates="owned_lenders",
     )
+
+    loan_offerings = db.relationship(
+        "LoanOffering",
+        back_populates="lender",
+    )
