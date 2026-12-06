@@ -154,6 +154,64 @@
     </section>
 {% endif %}
 
+{% if loan.disbursement %}
+    <section class="card shadow-sm mt-4">
+        <div class="card-body">
+            <h2 class="h5 mb-3">Disbursement</h2>
+            <dl class="row mb-0">
+                <dt class="col-sm-4">Amount released</dt>
+                <dd class="col-sm-8">{{ "{:,.2f}".format(loan.disbursement.amount) }}</dd>
+                <dt class="col-sm-4">Released on</dt>
+                <dd class="col-sm-8">{{ released_at.strftime("%b %d, %Y %I:%M %p") }} (Philippine time)</dd>
+                <dt class="col-sm-4">Reference number</dt>
+                <dd class="col-sm-8 mb-0">{{ loan.disbursement.reference_number or "None" }}</dd>
+            </dl>
+        </div>
+    </section>
+{% elif disburse_form and loan.status == "approved" %}
+    <section class="card shadow-sm mt-4">
+        <div class="card-body">
+            <h2 class="h5 mb-1">Record disbursement</h2>
+            <p class="text-muted">
+                Record the money after it is released to the borrower. The amount must equal
+                the approved principal. The loan then becomes active.
+            </p>
+
+            <form method="post" action="{{ url_for('lender.disburse_application', loan_id=loan.id) }}">
+                {{ disburse_form.hidden_tag() }}
+
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        {{ disburse_form.amount.label(class="form-label") }}
+                        {{ disburse_form.amount(class="form-control") }}
+                        {% for error in disburse_form.amount.errors %}
+                            <div class="text-danger">{{ error }}</div>
+                        {% endfor %}
+                    </div>
+
+                    <div class="col-md-4">
+                        {{ disburse_form.disbursed_at.label(class="form-label") }}
+                        {{ disburse_form.disbursed_at(class="form-control") }}
+                        {% for error in disburse_form.disbursed_at.errors %}
+                            <div class="text-danger">{{ error }}</div>
+                        {% endfor %}
+                    </div>
+
+                    <div class="col-md-4">
+                        {{ disburse_form.reference_number.label(class="form-label") }}
+                        {{ disburse_form.reference_number(class="form-control") }}
+                        {% for error in disburse_form.reference_number.errors %}
+                            <div class="text-danger">{{ error }}</div>
+                        {% endfor %}
+                    </div>
+                </div>
+
+                {{ disburse_form.disburse(class="btn btn-primary mt-3") }}
+            </form>
+        </div>
+    </section>
+{% endif %}
+
 <h2 class="h5 mt-4">Repayment schedule</h2>
 {% if loan.installments %}
     <div class="table-responsive">
