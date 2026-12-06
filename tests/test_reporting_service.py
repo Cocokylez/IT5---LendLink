@@ -30,13 +30,13 @@ def test_lender_report_collection_date_filter(session, active_loan):
             loan_id=loan.id,
             amount=Decimal("200.00"),
             payment_date=date(2026, 1, 10),
-            recorded_by_user_id=active_loan["staff_user_id"],
+            recorded_by_user_id=active_loan["owner_user_id"],
         ),
         Payment(
             loan_id=loan.id,
             amount=Decimal("300.00"),
             payment_date=date(2026, 2, 10),
-            recorded_by_user_id=active_loan["staff_user_id"],
+            recorded_by_user_id=active_loan["owner_user_id"],
         ),
     ])
     session.commit()
