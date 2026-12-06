@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timezone
 
 from flask import abort, flash, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
@@ -7,8 +7,16 @@ from sqlalchemy.orm import joinedload
 
 from app.extensions import db
 from app.lender import lender
-from app.lender.forms import ApproveLoanForm, LenderProfileForm, RejectLoanForm
+from app.lender.forms import (
+    PH_TIME,
+    ApproveLoanForm,
+    DisburseLoanForm,
+    LenderProfileForm,
+    RejectLoanForm,
+    ph_now,
+)
 from app.models import Lender, Loan, User
+from app.services.disbursement_service import record_disbursement
 from app.services.loan_approval_service import approve_loan
 from app.services.loan_calculator import add_months, calculate_loan
 from app.services.loan_rejection_service import reject_loan
@@ -113,8 +121,18 @@ def owned_loan_or_404(loan_id):
     )
 
 
-def render_application(loan, approve_form=None, reject_form=None, status=200):
+def as_ph_time(value):
+    """Times are saved in UTC; MySQL and SQLite give them back without a timezone."""
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.astimezone(PH_TIME)
+
+
+def render_application(
+    loan, approve_form=None, reject_form=None, disburse_form=None, status=200
+):
     estimate = None
+    released_at = None
 
     if loan.status == "pending":
         # formdata=None keeps these fresh forms from reading the other
@@ -142,12 +160,24 @@ def render_application(loan, approve_form=None, reject_form=None, status=200):
         except ValueError:
             estimate = None
 
+    elif loan.status == "approved" and loan.disbursement is None:
+        if disburse_form is None:
+            disburse_form = DisburseLoanForm(
+                formdata=None,
+                data={"amount": loan.principal, "disbursed_at": ph_now()},
+            )
+
+    if loan.disbursement is not None:
+        released_at = as_ph_time(loan.disbursement.disbursed_at)
+
     page = render_template(
         "lender/application.html",
         loan=loan,
         estimate=estimate,
         approve_form=approve_form,
         reject_form=reject_form,
+        disburse_form=disburse_form,
+        released_at=released_at,
     )
     return page, status
 
@@ -227,4 +257,42 @@ def reject_application(loan_id):
         return redirect(url_for("lender.application", loan_id=loan_id))
 
     flash("Application rejected.", "success")
+    return redirect(url_for("lender.application", loan_id=loan_id))
+
+
+@lender.post("/applications/<int:loan_id>/disburse")
+@login_required
+def disburse_application(loan_id):
+    if not current_user.has_role(User.ROLE_OWNER):
+        abort(403)
+
+    loan = owned_loan_or_404(loan_id)
+    form = DisburseLoanForm()
+
+    if not form.validate_on_submit():
+        if form.csrf_token.errors:
+            flash("The form expired. Please try again.", "danger")
+        return render_application(loan, disburse_form=form, status=400)
+
+    # The owner types Philippine time; the database keeps UTC like the rest of the app.
+    released_at = form.disbursed_at.data.replace(tzinfo=PH_TIME).astimezone(timezone.utc)
+
+    try:
+        record_disbursement(
+            loan_id=loan_id,
+            amount=form.amount.data,
+            disbursed_at=released_at,
+            recorded_by_user_id=current_user.id,
+            reference_number=form.reference_number.data,
+        )
+    except PermissionError:
+        abort(404)
+    except ValueError as error:
+        flash(str(error), "danger")
+        return redirect(url_for("lender.application", loan_id=loan_id))
+    except SQLAlchemyError:
+        flash("The disbursement could not be recorded. Please try again.", "danger")
+        return redirect(url_for("lender.application", loan_id=loan_id))
+
+    flash("Disbursement recorded. The loan is now active.", "success")
     return redirect(url_for("lender.application", loan_id=loan_id))
