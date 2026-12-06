@@ -19,6 +19,7 @@
                 <th scope="col" class="text-end">Monthly interest</th>
                 <th scope="col">Term</th>
                 <th scope="col">Status</th>
+                <th scope="col"><span class="visually-hidden">Actions</span></th>
             </tr>
         </thead>
         <tbody>
@@ -37,6 +38,14 @@
                     </td>
                     <td>{{ loan.term_months }} months</td>
                     <td>{{ loan.status | title }}</td>
+                    <td class="text-end">
+                        <a
+                            class="btn btn-sm btn-outline-primary"
+                            href="{{ url_for('lender.application', loan_id=loan.id) }}"
+                        >
+                            Review
+                        </a>
+                    </td>
                 </tr>
             {% endfor %}
         </tbody>
