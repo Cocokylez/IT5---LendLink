@@ -7,10 +7,11 @@ from sqlalchemy.orm import joinedload
 
 from app.extensions import db
 from app.lender import lender
-from app.lender.forms import ApproveLoanForm, LenderProfileForm
+from app.lender.forms import ApproveLoanForm, LenderProfileForm, RejectLoanForm
 from app.models import Lender, Loan, User
 from app.services.loan_approval_service import approve_loan
 from app.services.loan_calculator import add_months, calculate_loan
+from app.services.loan_rejection_service import reject_loan
 
 
 @lender.get("/")
@@ -112,19 +113,25 @@ def owned_loan_or_404(loan_id):
     )
 
 
-def render_application(loan, approve_form=None, status=200):
+def render_application(loan, approve_form=None, reject_form=None, status=200):
     estimate = None
 
     if loan.status == "pending":
+        # formdata=None keeps these fresh forms from reading the other
+        # form's POST data when the page is shown again after an error.
         if approve_form is None:
             approve_form = ApproveLoanForm(
+                formdata=None,
                 data={
                     "principal": loan.principal,
                     "monthly_interest_rate": loan.monthly_interest_rate,
                     "term_months": loan.term_months,
                     "first_due_date": add_months(date.today(), 1),
-                }
+                },
             )
+
+        if reject_form is None:
+            reject_form = RejectLoanForm(formdata=None)
 
         try:
             estimate = calculate_loan(
@@ -140,6 +147,7 @@ def render_application(loan, approve_form=None, status=200):
         loan=loan,
         estimate=estimate,
         approve_form=approve_form,
+        reject_form=reject_form,
     )
     return page, status
 
@@ -186,4 +194,37 @@ def approve_application(loan_id):
         return redirect(url_for("lender.application", loan_id=loan_id))
 
     flash("Application approved. The repayment schedule has been created.", "success")
+    return redirect(url_for("lender.application", loan_id=loan_id))
+
+
+@lender.post("/applications/<int:loan_id>/reject")
+@login_required
+def reject_application(loan_id):
+    if not current_user.has_role(User.ROLE_OWNER):
+        abort(403)
+
+    loan = owned_loan_or_404(loan_id)
+    form = RejectLoanForm()
+
+    if not form.validate_on_submit():
+        if form.csrf_token.errors:
+            flash("The form expired. Please try again.", "danger")
+        return render_application(loan, reject_form=form, status=400)
+
+    try:
+        reject_loan(
+            loan_id=loan_id,
+            actor_user_id=current_user.id,
+            reason=form.reason.data,
+        )
+    except PermissionError:
+        abort(404)
+    except ValueError as error:
+        flash(str(error), "danger")
+        return redirect(url_for("lender.application", loan_id=loan_id))
+    except SQLAlchemyError:
+        flash("The application could not be rejected. Please try again.", "danger")
+        return redirect(url_for("lender.application", loan_id=loan_id))
+
+    flash("Application rejected.", "success")
     return redirect(url_for("lender.application", loan_id=loan_id))
