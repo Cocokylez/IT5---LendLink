@@ -92,3 +92,16 @@ class ApproveLoanForm(FlaskForm):
     def validate_first_due_date(self, field):
         if field.data is not None and field.data <= date.today():
             raise ValidationError("The first due date must be after today.")
+
+
+class RejectLoanForm(FlaskForm):
+    reason = TextAreaField(
+        "Reason for rejection",
+        validators=[
+            DataRequired(message="Enter a reason for rejecting this application."),
+            Length(max=1000, message="Use 1,000 characters or fewer."),
+        ],
+    )
+    # Named "reject", not "submit": the approve form on the same page
+    # already has a button with the id "submit".
+    reject = SubmitField("Reject application")
