@@ -1,3 +1,4 @@
+
 {% extends "base.html" %}
 
 {% block title %}Borrower Dashboard | LendLink{% endblock %}
@@ -21,9 +22,138 @@
         </div>
     </div>
 
-    <div class="alert alert-info">
-        Your borrower dashboard is ready for additional features.
+    <div class="card shadow-sm mb-4">
+
+        <div class="card-header bg-primary text-white">
+            <h5 class="mb-0">My Profile</h5>
+        </div>
+
+        <div class="card-body">
+
+            <div class="row g-3">
+
+                <div class="col-md-6">
+                    <strong>Full Name</strong>
+                    <p class="mb-0">
+                        {{ profile.first_name }} {{ profile.last_name }}
+                    </p>
+                </div>
+
+                <div class="col-md-6">
+                    <strong>Email Address</strong>
+                    <p class="mb-0">
+                        {{ current_user.email }}
+                    </p>
+                </div>
+
+                <div class="col-md-6">
+                    <strong>Phone Number</strong>
+                    <p class="mb-0">
+                        {{ profile.phone or "Not provided" }}
+                    </p>
+                </div>
+
+                <div class="col-md-6">
+                    <strong>Address</strong>
+                    <p class="mb-0">
+                        {{ profile.address or "Not provided" }}
+                    </p>
+                </div>
+
+                <div class="col-md-6">
+                    <strong>Account Role</strong>
+                    <p class="mb-0">Borrower</p>
+                </div>
+
+                <div class="col-md-6">
+                    <strong>Account Status</strong>
+                    <p class="mb-0">
+                        <span class="badge bg-success">Active</span>
+                    </p>
+                </div>
+
+            </div>
+
+        </div>
+
     </div>
+
+
+    <h4 class="mb-3">Financial Overview</h4>
+
+    <div class="row g-3 mb-4">
+
+        <div class="col-md-6 col-lg-3">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <h6 class="text-muted">Active Loans</h6>
+                    <h3 class="text-primary mb-0">
+                        {{ active_loan_count }}
+                    </h3>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-6 col-lg-3">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <h6 class="text-muted">Pending Applications</h6>
+                    <h3 class="mb-0">
+                        {{ pending_count }}
+                    </h3>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-6 col-lg-3">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <h6 class="text-muted">Outstanding Balance</h6>
+                    <h3 class="text-primary mb-0">
+                        ₱{{ "{:,.2f}".format(outstanding_balance) }}
+                    </h3>
+                    <small class="text-muted">Active loans only</small>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-6 col-lg-3">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <h6 class="text-muted">Overdue Installments</h6>
+                    <h3 class="text-danger mb-0">
+                        {{ overdue_installment_count }}
+                    </h3>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <h4 class="mb-3">Loan Warnings</h4>
+
+    {% if warnings %}
+
+        <div class="alert alert-warning">
+            <ul class="mb-2">
+                {% for warning in warnings %}
+                    <li>{{ warning }}</li>
+                {% endfor %}
+            </ul>
+
+            <small>
+                These warnings do not prevent you from
+                submitting a new loan application.
+            </small>
+        </div>
+
+    {% else %}
+
+        <div class="alert alert-success">
+            No active loan or overdue installment warnings.
+        </div>
+
+    {% endif %}
 
 </div>
 
