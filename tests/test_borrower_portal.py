@@ -1320,3 +1320,299 @@ def test_dashboard_has_my_applications_link(
     assert response.status_code == 200
     assert "/borrower/applications" in html
     assert "My Applications" in html
+
+
+
+# BORROWER LOAN DETAILS TESTS
+
+def test_loan_details_requires_login(app, active_loan):
+    client = app.test_client()
+
+    response = client.get(
+        f"/borrower/loans/{active_loan['loan_id']}"
+    )
+
+    assert response.status_code == 302
+
+
+def test_loan_details_denies_owner(app, active_loan):
+    client = app.test_client()
+
+    login_as(client, active_loan["owner_user_id"])
+
+    response = client.get(
+        f"/borrower/loans/{active_loan['loan_id']}"
+    )
+
+    assert response.status_code == 403
+
+
+def test_loan_details_repayment_schedule(
+    app, session, active_loan
+):
+    loan = session.get(Loan, active_loan["loan_id"])
+
+    client = app.test_client()
+    login_as(client, loan.borrower.user_id)
+
+    response = client.get(f"/borrower/loans/{loan.id}")
+    html = response.get_data(as_text=True)
+
+    assert response.status_code == 200
+    assert "Loan Information" in html
+    assert "Repayment Schedule" in html
+    assert "Outstanding Balance" in html
+    assert "Payment History" in html
+    assert "3,000.00" in html
+
+    for item in loan.installments:
+        assert item.due_date.strftime("%b %d, %Y") in html
+
+
+def test_loan_details_partial_payment(
+    app, session, active_loan
+):
+    loan = session.get(Loan, active_loan["loan_id"])
+
+    loan.installments[0].amount_paid = Decimal("250.00")
+    session.commit()
+
+    client = app.test_client()
+    login_as(client, loan.borrower.user_id)
+
+    response = client.get(f"/borrower/loans/{loan.id}")
+    html = response.get_data(as_text=True)
+
+    assert response.status_code == 200
+    assert "2,750.00" in html
+    assert "250.00" in html
+    assert "750.00" in html
+
+
+def test_loan_details_pending(
+    app, session, active_loan
+):
+    loan = session.get(Loan, active_loan["loan_id"])
+
+    loan.status = "pending"
+    session.commit()
+
+    client = app.test_client()
+    login_as(client, loan.borrower.user_id)
+
+    response = client.get(f"/borrower/loans/{loan.id}")
+    html = response.get_data(as_text=True)
+
+    assert response.status_code == 200
+    assert "awaiting lender review" in html
+    assert "Repayment Summary" not in html
+    assert "Payment History" not in html
+
+
+def test_loan_details_rejected(
+    app, session, active_loan
+):
+    loan = session.get(Loan, active_loan["loan_id"])
+
+    loan.status = "rejected"
+    loan.rejection_reason = "Incomplete documents."
+    session.commit()
+
+    client = app.test_client()
+    login_as(client, loan.borrower.user_id)
+
+    response = client.get(f"/borrower/loans/{loan.id}")
+    html = response.get_data(as_text=True)
+
+    assert response.status_code == 200
+    assert "Incomplete documents." in html
+    assert "Repayment Summary" not in html
+    assert "Payment History" not in html
+
+
+def test_loan_details_approved(
+    app, session, active_loan
+):
+    loan = session.get(Loan, active_loan["loan_id"])
+
+    loan.status = "approved"
+    session.commit()
+
+    client = app.test_client()
+    login_as(client, loan.borrower.user_id)
+
+    response = client.get(f"/borrower/loans/{loan.id}")
+    html = response.get_data(as_text=True)
+
+    assert response.status_code == 200
+    assert "awaiting loan disbursement" in " ".join(html.split())
+    assert "Repayment Schedule" in html
+    assert "Payment History" not in html
+
+
+def test_loan_details_completed(
+    app, session, active_loan
+):
+    loan = session.get(Loan, active_loan["loan_id"])
+
+    for item in loan.installments:
+        item.amount_paid = item.amount_due
+        item.status = "paid"
+
+    loan.status = "completed"
+    session.commit()
+
+    client = app.test_client()
+    login_as(client, loan.borrower.user_id)
+
+    response = client.get(f"/borrower/loans/{loan.id}")
+    html = response.get_data(as_text=True)
+
+    assert response.status_code == 200
+    assert "fully repaid" in html
+    assert "Outstanding Balance" in html
+    assert "0.00" in html
+
+
+def test_loan_details_data_isolation(
+    app, session, active_loan
+):
+    loan = session.get(Loan, active_loan["loan_id"])
+
+    user = User(
+        email="otherloandetails@example.com",
+        role=User.ROLE_BORROWER,
+        is_active=True,
+    )
+
+    user.set_password("test-password")
+
+    session.add(user)
+    session.flush()
+
+    profile = BorrowerProfile(
+        user_id=user.id,
+        first_name="Other",
+        last_name="Borrower",
+    )
+
+    session.add(profile)
+    session.commit()
+
+    client = app.test_client()
+    login_as(client, user.id)
+
+    response = client.get(f"/borrower/loans/{loan.id}")
+
+    assert response.status_code == 404
+
+
+def test_loan_details_invalid_id(
+    app, session, active_loan
+):
+    loan = session.get(Loan, active_loan["loan_id"])
+
+    client = app.test_client()
+    login_as(client, loan.borrower.user_id)
+
+    response = client.get("/borrower/loans/2147483648")
+
+    assert response.status_code == 404
+
+
+def test_applications_has_loan_details_link(
+    app, session, active_loan
+):
+    loan = session.get(Loan, active_loan["loan_id"])
+
+    client = app.test_client()
+    login_as(client, loan.borrower.user_id)
+
+    response = client.get("/borrower/applications")
+    html = response.get_data(as_text=True)
+
+    assert response.status_code == 200
+    assert f"/borrower/loans/{loan.id}" in html
+    assert "View Loan Details" in html
+
+
+def test_loan_details_payment_history(
+    app, session, active_loan
+):
+    from datetime import date
+    from app.models.payment import Payment
+
+    loan = session.get(Loan, active_loan["loan_id"])
+
+    payment = Payment(
+        loan_id=loan.id,
+        amount=Decimal("250.00"),
+        payment_date=date(2026, 1, 15),
+        reference_number="TEST-PAYMENT-001",
+        recorded_by_user_id=active_loan["owner_user_id"],
+    )
+
+    loan.installments[0].amount_paid = Decimal("250.00")
+
+    session.add(payment)
+    session.commit()
+
+    client = app.test_client()
+    login_as(client, loan.borrower.user_id)
+
+    response = client.get(f"/borrower/loans/{loan.id}")
+    html = response.get_data(as_text=True)
+
+    assert response.status_code == 200
+    assert "TEST-PAYMENT-001" in html
+    assert "Recorded" in html
+    assert "2,750.00" in html
+
+
+def test_loan_details_reversed_payment(
+    app, session, active_loan
+):
+    from datetime import date
+    from app.models.payment import Payment
+    from app.models.payment_reversal import PaymentReversal
+
+    loan = session.get(Loan, active_loan["loan_id"])
+
+    payment = Payment(
+        loan_id=loan.id,
+        amount=Decimal("250.00"),
+        payment_date=date(2026, 1, 15),
+        reference_number="TEST-REVERSED-001",
+        recorded_by_user_id=active_loan["owner_user_id"],
+    )
+
+    session.add(payment)
+    session.flush()
+
+    reversal = PaymentReversal(
+        payment_id=payment.id,
+        reason="Test payment reversal",
+        reversed_by_user_id=active_loan["owner_user_id"],
+    )
+
+    session.add(reversal)
+    session.commit()
+
+    client = app.test_client()
+    login_as(client, loan.borrower.user_id)
+
+    captured = {}
+
+    def record_template(sender, template, context, **extra):
+        captured.update(context)
+
+    with template_rendered.connected_to(record_template, app):
+        response = client.get(f"/borrower/loans/{loan.id}")
+
+    html = response.get_data(as_text=True)
+
+    assert response.status_code == 200
+    assert "TEST-REVERSED-001" in html
+    assert "Reversed" in html
+    assert captured["total_paid"] == Decimal("0.00")
+    assert captured["outstanding_balance"] == Decimal("3000.00")

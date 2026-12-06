@@ -1,4 +1,4 @@
-
+﻿
 {% extends "base.html" %}
 
 {% block title %}My Applications | LendLink{% endblock %}
@@ -36,7 +36,7 @@
                                 <th>Monthly Interest</th>
                                 <th>Term</th>
                                 <th>Status</th>
-                                <th>Remarks</th>
+                                <th>Remarks</th><th>Action</th>
                             </tr>
                         </thead>
 
@@ -59,7 +59,7 @@
                                 </td>
 
                                 <td>
-                                    ₱{{ "{:,.2f}".format(loan.principal) }}
+                                    Γé▒{{ "{:,.2f}".format(loan.principal) }}
                                 </td>
 
                                 <td>
@@ -136,7 +136,13 @@
 
                                 </td>
 
-                            </tr>
+                            <td>
+    <a href="{{ url_for('borrower.loan_details', loan_id=loan.id) }}"
+       class="btn btn-sm btn-outline-primary">
+        View Loan Details
+    </a>
+</td>
+</tr>
 
                             {% endfor %}
 

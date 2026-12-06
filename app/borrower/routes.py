@@ -424,3 +424,76 @@ def my_applications():
         "borrower/applications.html",
         applications=applications,
     )
+
+
+
+# BORROWER LOAN DETAILS AND REPAYMENT MONITORING
+@borrower.route("/loans/<int:loan_id>")
+@borrower_required
+def loan_details(loan_id):
+    if not 1 <= loan_id <= 2147483647:
+        abort(404)
+
+    profile = current_user.borrower_profile
+
+    loan = db.session.scalar(
+        select(Loan).where(
+            Loan.id == loan_id,
+            Loan.borrower_profile_id == profile.id,
+        )
+    )
+
+    if loan is None:
+        abort(404)
+
+    installments = []
+    payments = []
+    disbursement = None
+
+    total_repayment = Decimal("0.00")
+    total_paid = Decimal("0.00")
+    outstanding_balance = Decimal("0.00")
+
+    if loan.status in ("approved", "active", "completed"):
+        installments = list(loan.installments)
+
+        total_repayment = sum(
+            (item.amount_due for item in installments),
+            Decimal("0.00"),
+        )
+
+        total_paid = sum(
+            (item.amount_paid for item in installments),
+            Decimal("0.00"),
+        )
+
+        outstanding_balance = sum(
+            (
+                item.outstanding_balance
+                for item in installments
+            ),
+            Decimal("0.00"),
+        )
+
+    if loan.status in ("active", "completed"):
+        disbursement = loan.disbursement
+
+        payments = sorted(
+            loan.payments,
+            key=lambda payment: (
+                payment.payment_date,
+                payment.id,
+            ),
+            reverse=True,
+        )
+
+    return render_template(
+        "borrower/loan_details.html",
+        loan=loan,
+        installments=installments,
+        payments=payments,
+        disbursement=disbursement,
+        total_repayment=total_repayment,
+        total_paid=total_paid,
+        outstanding_balance=outstanding_balance,
+    )
