@@ -128,6 +128,32 @@
     </section>
 {% endif %}
 
+{% if reject_form and loan.status == "pending" %}
+    <section class="card shadow-sm mt-4">
+        <div class="card-body">
+            <h2 class="h5 mb-1">Reject application</h2>
+            <p class="text-muted">
+                Give a short reason. A rejected application cannot be approved later.
+            </p>
+
+            <form method="post" action="{{ url_for('lender.reject_application', loan_id=loan.id) }}">
+                {# Own id: the approve form above already uses the id "csrf_token". #}
+                {{ reject_form.csrf_token(id="reject_csrf_token") }}
+
+                <div class="mb-3">
+                    {{ reject_form.reason.label(class="form-label") }}
+                    {{ reject_form.reason(class="form-control", rows=3) }}
+                    {% for error in reject_form.reason.errors %}
+                        <div class="text-danger">{{ error }}</div>
+                    {% endfor %}
+                </div>
+
+                {{ reject_form.reject(class="btn btn-outline-danger") }}
+            </form>
+        </div>
+    </section>
+{% endif %}
+
 <h2 class="h5 mt-4">Repayment schedule</h2>
 {% if loan.installments %}
     <div class="table-responsive">
