@@ -13,14 +13,23 @@ from wtforms.validators import (
 )
 
 
+def strip_text(value):
+    return value.strip() if value else value
+
+
+def normalize_email(value):
+    return value.strip().lower() if value else value
+
+
 class LoginForm(FlaskForm):
     email = EmailField(
         "Email",
+        filters=[normalize_email],
         validators=[DataRequired(), Email(), Length(max=255)],
     )
     password = PasswordField(
         "Password",
-        validators=[DataRequired()],
+        validators=[DataRequired(), Length(max=128)],
     )
     submit = SubmitField("Log In")
 
@@ -28,22 +37,27 @@ class LoginForm(FlaskForm):
 class RegistrationForm(FlaskForm):
     first_name = StringField(
         "First Name",
+        filters=[strip_text],
         validators=[DataRequired(), Length(max=100)],
     )
     last_name = StringField(
         "Last Name",
+        filters=[strip_text],
         validators=[DataRequired(), Length(max=100)],
     )
     email = EmailField(
         "Email",
+        filters=[normalize_email],
         validators=[DataRequired(), Email(), Length(max=255)],
     )
     phone = StringField(
         "Phone",
+        filters=[strip_text],
         validators=[Length(max=30)],
     )
     address = StringField(
         "Address",
+        filters=[strip_text],
         validators=[Length(max=255)],
     )
     password = PasswordField(

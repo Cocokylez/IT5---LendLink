@@ -1,8 +1,7 @@
-
 from flask import Flask, render_template
 
 from config import Config
-from app.extensions import db, migrate, login_manager
+from app.extensions import db, migrate, login_manager, csrf
 from app.auth import auth
 import app.models  # noqa: F401
 
@@ -24,6 +23,7 @@ def create_app(config_class=Config):
     db.init_app(app)
     migrate.init_app(app, db)
     login_manager.init_app(app)
+    csrf.init_app(app)
 
     login_manager.login_view = "auth.login"
     login_manager.login_message = "Please log in to access this page."
@@ -31,8 +31,10 @@ def create_app(config_class=Config):
 
     # Load route decorators before registering the blueprint.
     from app.auth import routes  # noqa: F401
+    from app.auth.commands import create_owner
 
     app.register_blueprint(auth)
+    app.cli.add_command(create_owner)
 
     @app.route("/")
     def index():
