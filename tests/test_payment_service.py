@@ -19,6 +19,12 @@ from app.services.payment_service import record_payment
 
 from app.services.payment_reversal_service import reverse_payment
 
+@pytest.fixture(autouse=True)
+def fixed_business_date(monkeypatch):
+    monkeypatch.setattr(
+        "app.services.payment_service.ph_today",
+        lambda: date(2026, 1, 20),
+    )
 @pytest.fixture
 def active_loan(session):
     user = User(email="owner@example.com", role="owner")
@@ -108,7 +114,8 @@ def test_partial_payment_updates_oldest_installment(
 
     assert first.amount_paid == Decimal("400.00")
     assert second.amount_paid == Decimal("0.00")
-    assert first.status == "pending"
+    assert first.status == "overdue"
+    assert second.status == "upcoming"
 
 def test_payment_spills_into_next_installment(
     session, active_loan
@@ -162,6 +169,8 @@ def test_full_payment_completes_loan(session, active_loan):
     loan = session.get(Loan, loan_id)
 
     assert loan.status == "completed"
+    assert loan.completed_at is not None
+
     assert all(
         session.get(Installment, installment_id).status == "paid"
         for installment_id in installment_ids
@@ -333,6 +342,7 @@ def test_reversing_final_payment_reopens_loan(
 
     loan = session.get(Loan, loan_id)
     assert loan.status == "completed"
+    assert loan.completed_at is not None
 
     reverse_payment(
         payment_id=payment.id,
@@ -345,8 +355,166 @@ def test_reversing_final_payment_reopens_loan(
 
     loan = session.get(Loan, loan_id)
     assert loan.status == "active"
+    assert loan.completed_at is None
 
     for installment_id in installment_ids:
         installment = session.get(Installment, installment_id)
         assert installment.amount_paid == Decimal("0.00")
         assert installment.status == "upcoming"
+
+
+
+
+@pytest.mark.parametrize(
+    "amount",
+    [
+        "invalid",
+        None,
+        "NaN",
+        "Infinity",
+        "-Infinity",
+        "0",
+        "-100.00",
+    ],
+)
+def test_invalid_payment_amount_is_rejected(
+    session, active_loan, amount
+):
+    loan_id, user_id, installment_ids = active_loan
+
+    with pytest.raises(ValueError):
+        record_payment(
+            loan_id=loan_id,
+            amount=amount,
+            payment_date=date(2026, 1, 10),
+            recorded_by_user_id=user_id,
+        )
+
+    assert session.query(Payment).count() == 0
+    assert session.query(PaymentAllocation).count() == 0
+
+    for installment_id in installment_ids:
+        installment = session.get(Installment, installment_id)
+        assert installment.amount_paid == Decimal("0.00")
+
+
+@pytest.mark.parametrize(
+    "amount",
+    ["100.001", "0.001", "400.999"],
+)
+def test_excessive_payment_precision_is_rejected(
+    session, active_loan, amount
+):
+    loan_id, user_id, _ = active_loan
+
+    with pytest.raises(ValueError, match="two decimal places"):
+        record_payment(
+            loan_id=loan_id,
+            amount=amount,
+            payment_date=date(2026, 1, 10),
+            recorded_by_user_id=user_id,
+        )
+
+    assert session.query(Payment).count() == 0
+    assert session.query(PaymentAllocation).count() == 0
+
+
+def test_payment_above_maximum_amount_is_rejected(
+    session, active_loan
+):
+    loan_id, user_id, _ = active_loan
+
+    with pytest.raises(ValueError, match="maximum supported amount"):
+        record_payment(
+            loan_id=loan_id,
+            amount="10000000000.00",
+            payment_date=date(2026, 1, 10),
+            recorded_by_user_id=user_id,
+        )
+
+    assert session.query(Payment).count() == 0
+
+
+def test_future_payment_date_is_rejected(
+    session, active_loan
+):
+    loan_id, user_id, _ = active_loan
+
+    with pytest.raises(ValueError, match="cannot be in the future"):
+        record_payment(
+            loan_id=loan_id,
+            amount="400.00",
+            payment_date=date(2026, 1, 21),
+            recorded_by_user_id=user_id,
+        )
+
+    assert session.query(Payment).count() == 0
+    assert session.query(PaymentAllocation).count() == 0
+
+
+def test_payment_on_current_business_date_is_accepted(
+    session, active_loan
+):
+    loan_id, user_id, _ = active_loan
+
+    payment = record_payment(
+        loan_id=loan_id,
+        amount="400.00",
+        payment_date=date(2026, 1, 20),
+        recorded_by_user_id=user_id,
+    )
+
+    assert payment.amount == Decimal("400.00")
+    assert payment.payment_date == date(2026, 1, 20)
+
+
+@pytest.mark.parametrize(
+    "business_date, expected_status",
+    [
+        (date(2026, 1, 10), "upcoming"),
+        (date(2026, 1, 15), "pending"),
+        (date(2026, 1, 20), "overdue"),
+    ],
+)
+def test_partial_payment_status_follows_business_date(
+    session,
+    active_loan,
+    monkeypatch,
+    business_date,
+    expected_status,
+):
+    loan_id, user_id, installment_ids = active_loan
+
+    monkeypatch.setattr(
+        "app.services.payment_service.ph_today",
+        lambda: business_date,
+    )
+
+    record_payment(
+        loan_id=loan_id,
+        amount="400.00",
+        payment_date=date(2026, 1, 10),
+        recorded_by_user_id=user_id,
+    )
+
+    first = session.get(Installment, installment_ids[0])
+
+    assert first.amount_paid == Decimal("400.00")
+    assert first.status == expected_status
+
+def test_partial_payment_does_not_complete_loan(
+    session, active_loan
+):
+    loan_id, user_id, _ = active_loan
+
+    record_payment(
+        loan_id=loan_id,
+        amount="400.00",
+        payment_date=date(2026, 1, 10),
+        recorded_by_user_id=user_id,
+    )
+
+    loan = session.get(Loan, loan_id)
+
+    assert loan.status == "active"
+    assert loan.completed_at is None
