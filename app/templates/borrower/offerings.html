@@ -1,0 +1,87 @@
+
+{% extends "base.html" %}
+
+{% block title %}Available Loan Offerings | LendLink{% endblock %}
+
+{% block content %}
+<div class="container py-4">
+
+    <a href="{{ url_for('borrower.available_lenders') }}"
+       class="btn btn-outline-secondary mb-3">
+        Back to Lenders
+    </a>
+
+    <h1 class="mb-2">Available Loan Offerings</h1>
+
+    {% if selected_lender %}
+        <p class="text-muted">
+            Showing loan offerings from {{ selected_lender.name }}.
+        </p>
+
+        <a href="{{ url_for('borrower.available_offerings') }}"
+           class="btn btn-outline-primary mb-4">
+            View All Loan Offerings
+        </a>
+    {% else %}
+        <p class="text-muted mb-4">
+            Browse available loan offerings from approved lenders.
+        </p>
+    {% endif %}
+
+    {% if offerings %}
+        <div class="row g-3">
+
+            {% for offering in offerings %}
+                <div class="col-md-6 col-lg-4">
+                    <div class="card h-100 shadow-sm">
+                        <div class="card-body">
+
+                            <h5 class="card-title">
+                                {{ offering.name }}
+                            </h5>
+
+                            <p class="text-muted">
+                                {{ offering.lender.name }}
+                            </p>
+
+                            <p class="card-text">
+                                {{ offering.description or
+                                   "No description available." }}
+                            </p>
+
+                            <hr>
+
+                            <p>
+                                <strong>Loan Amount:</strong><br>
+                                ₱{{ "{:,.2f}".format(offering.minimum_amount) }}
+                                -
+                                ₱{{ "{:,.2f}".format(offering.maximum_amount) }}
+                            </p>
+
+                            <p>
+                                <strong>Flat Monthly Interest Rate:</strong><br>
+                                {{ "{:.4f}".format(offering.monthly_interest_rate) }}%
+                            </p>
+
+                            <p>
+                                <strong>Repayment Term:</strong><br>
+                                {{ offering.minimum_term_months }}
+                                -
+                                {{ offering.maximum_term_months }} months
+                            </p>
+
+                        </div>
+                    </div>
+                </div>
+            {% endfor %}
+
+        </div>
+    {% else %}
+        <div class="alert alert-info">
+            No available loan offerings at the moment.
+            Please check again later.
+        </div>
+    {% endif %}
+
+</div>
+{% endblock %}

@@ -2,14 +2,16 @@
 from functools import wraps
 from decimal import Decimal
 
-from flask import abort, render_template
+from flask import abort, render_template, request
 from flask_login import current_user, login_required
 from sqlalchemy import select, func
 
 from app.borrower import borrower
 from app.extensions import db
-from app.models import User, Loan, Installment
+from app.models import User, Loan, Installment, Lender
 from app.services.loan_warning_service import get_borrower_loan_warnings
+from app.services.loan_offering_service import get_available_loan_offerings
+
 
 
 def borrower_required(view):
@@ -68,4 +70,58 @@ def dashboard():
         overdue_installment_count=warnings["overdue_installment_count"],
         outstanding_balance=outstanding_balance,
         warnings=warnings["warnings"],
+    )
+
+
+
+
+
+@borrower.route("/lenders")
+@borrower_required
+def available_lenders():
+    lenders = db.session.scalars(
+        select(Lender)
+        .where(Lender.status == "approved")
+        .order_by(Lender.name, Lender.id)
+    ).all()
+
+    return render_template(
+        "borrower/lenders.html",
+        lenders=lenders,
+    )
+
+
+
+
+
+@borrower.route("/offerings")
+@borrower_required
+def available_offerings():
+    lender_id = None
+    selected_lender = None
+
+    if "lender_id" in request.args:
+        lender_id = request.args.get("lender_id", type=int)
+
+        if lender_id is None or not 1 <= lender_id <= 2147483647:
+            abort(400)
+
+        selected_lender = db.session.scalar(
+            select(Lender).where(
+                Lender.id == lender_id,
+                Lender.status == "approved",
+            )
+        )
+
+        if selected_lender is None:
+            abort(404)
+
+    offerings = get_available_loan_offerings(
+        lender_id=lender_id
+    )
+
+    return render_template(
+        "borrower/offerings.html",
+        offerings=offerings,
+        selected_lender=selected_lender,
     )

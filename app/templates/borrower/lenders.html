@@ -1,0 +1,62 @@
+
+{% extends "base.html" %}
+
+{% block title %}Available Lenders | LendLink{% endblock %}
+
+{% block content %}
+<div class="container py-4">
+
+    <a href="{{ url_for('borrower.dashboard') }}"
+       class="btn btn-outline-secondary mb-3">
+        Back to Dashboard
+    </a>
+
+    <h1 class="mb-2">Available Lenders</h1>
+
+    <p class="text-muted mb-4">
+        Browse approved lenders and explore their loan offerings.
+    </p>
+
+    {% if lenders %}
+        <div class="row g-3">
+
+            {% for lender in lenders %}
+                <div class="col-md-6 col-lg-4">
+                    <div class="card h-100 shadow-sm">
+                        <div class="card-body">
+
+                            <h5 class="card-title">
+                                {{ lender.name }}
+                            </h5>
+
+                            <span class="badge bg-success mb-3">
+                                Approved Lender
+                            </span>
+
+                            <p class="card-text">
+                                {{ lender.description or
+                                   "No description available." }}
+                            </p>
+
+
+                            <a href="{{ url_for('borrower.available_offerings', lender_id=lender.id) }}"
+                                class="btn btn-primary">
+                                 View Loan Offerings
+                             </a>
+
+
+                        </div>
+                    </div>
+                </div>
+            {% endfor %}
+
+        </div>
+    {% else %}
+        <div class="alert alert-info">
+            No approved lenders are available at the moment.
+            Please check again later.
+        </div>
+    {% endif %}
+
+</div>
+{% endblock %}

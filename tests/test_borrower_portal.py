@@ -5,7 +5,16 @@ from flask import template_rendered
 from urllib.parse import urlsplit
 from decimal import Decimal
 
-from app.models import User, BorrowerProfile, Loan, Installment
+from app.models import (
+    User,
+    BorrowerProfile,
+    Loan,
+    Installment,
+    Lender,
+    LoanOffering,
+)
+
+
 
 
 def login_as(client, user_id):
@@ -272,3 +281,417 @@ def test_dashboard_isolates_borrower_data(
     assert "₱0.00" in html
     assert "₱3,000.00" not in html
     assert "Borrower has an existing active loan." not in html
+
+
+
+
+
+def test_guest_cannot_access_available_lenders(app):
+    client = app.test_client()
+
+    response = client.get("/borrower/lenders")
+
+    assert response.status_code == 302
+    assert urlsplit(response.location).path == "/login"
+
+
+def test_owner_cannot_access_available_lenders(
+    app, session, active_loan
+):
+    client = app.test_client()
+    login_as(client, active_loan["owner_user_id"])
+
+    response = client.get("/borrower/lenders")
+
+    assert response.status_code == 403
+
+
+def test_active_borrower_can_access_available_lenders(
+    app, session, active_loan
+):
+    loan = session.get(Loan, active_loan["loan_id"])
+    profile = session.get(
+        BorrowerProfile, loan.borrower_profile_id
+    )
+
+    client = app.test_client()
+    login_as(client, profile.user_id)
+
+    response = client.get("/borrower/lenders")
+    html = response.get_data(as_text=True)
+
+    assert response.status_code == 200
+    assert "Available Lenders" in html
+    assert "Test Lender" in html
+    assert "Approved Lender" in html
+
+
+def test_available_lenders_filters_and_sorts_records(
+    app, session, active_loan
+):
+    loan = session.get(Loan, active_loan["loan_id"])
+    profile = session.get(
+        BorrowerProfile, loan.borrower_profile_id
+    )
+    owner_id = active_loan["owner_user_id"]
+
+    session.add_all([
+        Lender(
+            name="Alpha Lending",
+            description="Alpha lender description.",
+            status="approved",
+            owner_user_id=owner_id,
+        ),
+        Lender(
+            name="Zulu Lending",
+            status="approved",
+            owner_user_id=owner_id,
+        ),
+        Lender(
+            name="Pending Lending",
+            status="pending",
+            owner_user_id=owner_id,
+        ),
+        Lender(
+            name="Rejected Lending",
+            status="rejected",
+            owner_user_id=owner_id,
+        ),
+    ])
+    session.commit()
+
+    client = app.test_client()
+    login_as(client, profile.user_id)
+
+    response = client.get("/borrower/lenders")
+    html = response.get_data(as_text=True)
+
+    assert response.status_code == 200
+
+    assert "Alpha Lending" in html
+    assert "Test Lender" in html
+    assert "Zulu Lending" in html
+
+    assert "Pending Lending" not in html
+    assert "Rejected Lending" not in html
+
+    assert "Alpha lender description." in html
+    assert "No description available." in html
+
+    assert (
+        html.index("Alpha Lending")
+        < html.index("Test Lender")
+        < html.index("Zulu Lending")
+    )
+
+
+def test_available_lenders_empty_state(
+    app, session, active_loan
+):
+    loan = session.get(Loan, active_loan["loan_id"])
+    profile = session.get(
+        BorrowerProfile, loan.borrower_profile_id
+    )
+
+    lender = session.get(Lender, loan.lender_id)
+    lender.status = "pending"
+    session.commit()
+
+    client = app.test_client()
+    login_as(client, profile.user_id)
+
+    response = client.get("/borrower/lenders")
+    html = response.get_data(as_text=True)
+
+    assert response.status_code == 200
+    assert "No approved lenders are available" in html
+    assert "Test Lender" not in html
+
+
+
+
+
+def test_guest_cannot_access_available_offerings(app):
+    client = app.test_client()
+
+    response = client.get("/borrower/offerings")
+
+    assert response.status_code == 302
+    assert urlsplit(response.location).path == "/login"
+
+
+def test_owner_cannot_access_available_offerings(
+    app, session, active_loan
+):
+    client = app.test_client()
+    login_as(client, active_loan["owner_user_id"])
+
+    response = client.get("/borrower/offerings")
+
+    assert response.status_code == 403
+
+
+def test_available_offerings_displays_financial_terms(
+    app, session, active_loan
+):
+    loan = session.get(Loan, active_loan["loan_id"])
+    profile = session.get(
+        BorrowerProfile, loan.borrower_profile_id
+    )
+
+    offering = LoanOffering(
+        lender_id=loan.lender_id,
+        name="Personal Loan",
+        description="Personal loan for qualified borrowers.",
+        minimum_amount=Decimal("5000.00"),
+        maximum_amount=Decimal("50000.00"),
+        monthly_interest_rate=Decimal("2.1250"),
+        minimum_term_months=3,
+        maximum_term_months=12,
+        is_active=True,
+    )
+
+    session.add(offering)
+    session.commit()
+
+    client = app.test_client()
+    login_as(client, profile.user_id)
+
+    response = client.get("/borrower/offerings")
+    html = response.get_data(as_text=True)
+
+    assert response.status_code == 200
+    assert "Available Loan Offerings" in html
+    assert "Personal Loan" in html
+    assert "Test Lender" in html
+    assert "Personal loan for qualified borrowers." in html
+    assert "₱5,000.00" in html
+    assert "₱50,000.00" in html
+    assert "2.1250%" in html
+    assert "Flat Monthly Interest Rate:" in html
+    assert "Repayment Term:" in html
+    assert "3 - 12 months" in " ".join(html.split())
+
+
+def test_available_offerings_empty_state(
+    app, session, active_loan
+):
+    loan = session.get(Loan, active_loan["loan_id"])
+    profile = session.get(
+        BorrowerProfile, loan.borrower_profile_id
+    )
+
+    client = app.test_client()
+    login_as(client, profile.user_id)
+
+    response = client.get("/borrower/offerings")
+    html = response.get_data(as_text=True)
+
+    assert response.status_code == 200
+    assert "No available loan offerings" in html
+
+
+
+
+
+def test_available_offerings_filters_visibility_and_lender(
+    app, session, active_loan
+):
+    loan = session.get(Loan, active_loan["loan_id"])
+    profile = session.get(
+        BorrowerProfile, loan.borrower_profile_id
+    )
+    owner_id = active_loan["owner_user_id"]
+
+    other_lender = Lender(
+        name="Other Approved Lender",
+        status="approved",
+        owner_user_id=owner_id,
+    )
+
+    pending_lender = Lender(
+        name="Pending Lender",
+        status="pending",
+        owner_user_id=owner_id,
+    )
+
+    rejected_lender = Lender(
+        name="Rejected Lender",
+        status="rejected",
+        owner_user_id=owner_id,
+    )
+
+    session.add_all([
+        other_lender,
+        pending_lender,
+        rejected_lender,
+    ])
+    session.flush()
+
+    def make_offering(lender_id, name, is_active=True):
+        return LoanOffering(
+            lender_id=lender_id,
+            name=name,
+            minimum_amount=Decimal("5000.00"),
+            maximum_amount=Decimal("50000.00"),
+            monthly_interest_rate=Decimal("2.0000"),
+            minimum_term_months=3,
+            maximum_term_months=12,
+            is_active=is_active,
+        )
+
+    session.add_all([
+        make_offering(
+            loan.lender_id, "Visible Personal Loan"
+        ),
+        make_offering(
+            loan.lender_id, "Hidden Inactive Loan", False
+        ),
+        make_offering(
+            other_lender.id, "Visible Business Loan"
+        ),
+        make_offering(
+            pending_lender.id, "Hidden Pending Loan"
+        ),
+        make_offering(
+            rejected_lender.id, "Hidden Rejected Loan"
+        ),
+    ])
+
+    session.commit()
+
+    client = app.test_client()
+    login_as(client, profile.user_id)
+
+    response = client.get("/borrower/offerings")
+    html = response.get_data(as_text=True)
+
+    assert response.status_code == 200
+    assert "Visible Personal Loan" in html
+    assert "Visible Business Loan" in html
+    assert "Hidden Inactive Loan" not in html
+    assert "Hidden Pending Loan" not in html
+    assert "Hidden Rejected Loan" not in html
+
+    response = client.get(
+        f"/borrower/offerings?lender_id={loan.lender_id}"
+    )
+    html = response.get_data(as_text=True)
+
+    assert response.status_code == 200
+    assert "Showing loan offerings from Test Lender." in html
+    assert "Visible Personal Loan" in html
+    assert "Visible Business Loan" not in html
+    assert "Hidden Inactive Loan" not in html
+    assert "Hidden Pending Loan" not in html
+    assert "Hidden Rejected Loan" not in html
+
+
+
+
+
+def test_available_offerings_rejects_invalid_lender_ids(
+    app, session, active_loan
+):
+    loan = session.get(Loan, active_loan["loan_id"])
+    profile = session.get(
+        BorrowerProfile, loan.borrower_profile_id
+    )
+
+    client = app.test_client()
+    login_as(client, profile.user_id)
+
+    for invalid_id in (
+        "",
+        "abc",
+        "0",
+        "-1",
+        "1.5",
+        "2147483648",
+    ):
+        response = client.get(
+            f"/borrower/offerings?lender_id={invalid_id}"
+        )
+
+        assert response.status_code == 400, invalid_id
+
+
+def test_available_offerings_rejects_unavailable_lenders(
+    app, session, active_loan
+):
+    loan = session.get(Loan, active_loan["loan_id"])
+    profile = session.get(
+        BorrowerProfile, loan.borrower_profile_id
+    )
+
+    pending_lender = Lender(
+        name="Unavailable Pending Lender",
+        status="pending",
+        owner_user_id=active_loan["owner_user_id"],
+    )
+
+    rejected_lender = Lender(
+        name="Unavailable Rejected Lender",
+        status="rejected",
+        owner_user_id=active_loan["owner_user_id"],
+    )
+
+    session.add_all([
+        pending_lender,
+        rejected_lender,
+    ])
+    session.commit()
+
+    client = app.test_client()
+    login_as(client, profile.user_id)
+
+    for lender_id in (
+        pending_lender.id,
+        rejected_lender.id,
+        2147483647,
+    ):
+        response = client.get(
+            f"/borrower/offerings?lender_id={lender_id}"
+        )
+
+        assert response.status_code == 404, lender_id
+
+
+
+
+
+def test_borrower_navigation_links(
+    app, session, active_loan
+):
+    loan = session.get(Loan, active_loan["loan_id"])
+    profile = session.get(
+        BorrowerProfile, loan.borrower_profile_id
+    )
+
+    client = app.test_client()
+    login_as(client, profile.user_id)
+
+    response = client.get("/borrower/")
+    html = response.get_data(as_text=True)
+
+    assert response.status_code == 200
+    assert 'href="/borrower/lenders"' in html
+    assert 'href="/borrower/offerings"' in html
+    assert "Browse Available Lenders" in html
+    assert "Browse Loan Offerings" in html
+
+    response = client.get("/borrower/lenders")
+    html = response.get_data(as_text=True)
+
+    assert response.status_code == 200
+    assert "View Loan Offerings" in html
+    assert (
+        f'href="/borrower/offerings?lender_id={loan.lender_id}"'
+        in html
+    )
+
+    response = client.get(
+        f"/borrower/offerings?lender_id={loan.lender_id}"
+    )
+
+    assert response.status_code == 200
