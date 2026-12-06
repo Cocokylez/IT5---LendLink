@@ -1616,3 +1616,200 @@ def test_loan_details_reversed_payment(
     assert "Reversed" in html
     assert captured["total_paid"] == Decimal("0.00")
     assert captured["outstanding_balance"] == Decimal("3000.00")
+
+
+
+# FINAL BORROWER APPLICATION SECURITY TESTS
+
+def security_preview_tokens(client, offering_id):
+    from html.parser import HTMLParser
+
+    class TokenParser(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.tokens = {}
+
+        def handle_starttag(self, tag, attrs):
+            if tag == "input":
+                attrs = dict(attrs)
+                name = attrs.get("name")
+
+                if name in ("csrf_token", "preview_token"):
+                    self.tokens[name] = attrs.get("value", "")
+
+    response = create_application_preview(client, offering_id)
+
+    assert response.status_code == 200
+
+    parser = TokenParser()
+    parser.feed(response.get_data(as_text=True))
+
+    assert "preview_token" in parser.tokens
+    assert "csrf_token" in parser.tokens
+
+    return parser.tokens
+
+
+def test_security_rejects_tampered_preview(
+    app, session, active_loan, active_offering
+):
+    loan = session.get(Loan, active_loan["loan_id"])
+    client = app.test_client()
+
+    login_as(client, loan.borrower.user_id)
+
+    tokens = security_preview_tokens(client, active_offering)
+
+    before = session.query(Loan).count()
+
+    tokens["preview_token"] += "tampered"
+
+    response = client.post(
+        f"/borrower/offerings/{active_offering}/confirm",
+        data=tokens,
+        follow_redirects=True,
+    )
+
+    assert response.status_code == 200
+    assert "invalid or expired" in response.get_data(as_text=True)
+    assert session.query(Loan).count() == before
+
+
+def test_security_rejects_expired_preview(
+    app, session, active_loan, active_offering, monkeypatch
+):
+    from itsdangerous import TimestampSigner
+
+    loan = session.get(Loan, active_loan["loan_id"])
+    client = app.test_client()
+
+    login_as(client, loan.borrower.user_id)
+
+    tokens = security_preview_tokens(client, active_offering)
+
+    before = session.query(Loan).count()
+
+    original_timestamp = TimestampSigner.get_timestamp
+    future_timestamp = original_timestamp(
+        TimestampSigner("test-key")
+    ) + 901
+
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            TimestampSigner,
+            "get_timestamp",
+            lambda self: future_timestamp,
+        )
+
+        response = client.post(
+            f"/borrower/offerings/{active_offering}/confirm",
+            data=tokens,
+        )
+
+    assert response.status_code == 302
+    assert session.query(Loan).count() == before
+
+
+def test_security_rejects_changed_offering_terms(
+    app, session, active_loan, active_offering
+):
+    loan = session.get(Loan, active_loan["loan_id"])
+    client = app.test_client()
+
+    login_as(client, loan.borrower.user_id)
+
+    tokens = security_preview_tokens(client, active_offering)
+
+    before = session.query(Loan).count()
+
+    offering = session.get(LoanOffering, active_offering)
+    offering.monthly_interest_rate = Decimal("3.0000")
+    session.commit()
+
+    response = client.post(
+        f"/borrower/offerings/{active_offering}/confirm",
+        data=tokens,
+        follow_redirects=True,
+    )
+
+    assert response.status_code == 200
+    assert "terms have changed" in response.get_data(as_text=True)
+    assert session.query(Loan).count() == before
+
+
+def test_security_rejects_repeated_confirmation(
+    app, session, active_loan, active_offering
+):
+    loan = session.get(Loan, active_loan["loan_id"])
+    client = app.test_client()
+
+    login_as(client, loan.borrower.user_id)
+
+    tokens = security_preview_tokens(client, active_offering)
+
+    before = session.query(Loan).count()
+
+    url = f"/borrower/offerings/{active_offering}/confirm"
+
+    first_response = client.post(url, data=tokens)
+
+    assert first_response.status_code == 302
+    assert session.query(Loan).count() == before + 1
+
+    second_response = client.post(
+        url,
+        data=tokens,
+        follow_redirects=True,
+    )
+
+    assert second_response.status_code == 200
+    assert "generate a new repayment preview" in (
+        second_response.get_data(as_text=True)
+    )
+    assert session.query(Loan).count() == before + 1
+
+
+def test_security_rejects_wrong_offering_id(
+    app, session, active_loan, active_offering
+):
+    loan = session.get(Loan, active_loan["loan_id"])
+    client = app.test_client()
+
+    login_as(client, loan.borrower.user_id)
+
+    tokens = security_preview_tokens(client, active_offering)
+
+    before = session.query(Loan).count()
+
+    response = client.post(
+        f"/borrower/offerings/{active_offering + 1}/confirm",
+        data=tokens,
+    )
+
+    assert response.status_code == 403
+    assert session.query(Loan).count() == before
+
+
+def test_security_rejects_deactivated_offering(
+    app, session, active_loan, active_offering
+):
+    loan = session.get(Loan, active_loan["loan_id"])
+    client = app.test_client()
+
+    login_as(client, loan.borrower.user_id)
+
+    tokens = security_preview_tokens(client, active_offering)
+
+    before = session.query(Loan).count()
+
+    offering = session.get(LoanOffering, active_offering)
+    offering.is_active = False
+    session.commit()
+
+    response = client.post(
+        f"/borrower/offerings/{active_offering}/confirm",
+        data=tokens,
+    )
+
+    assert response.status_code == 302
+    assert session.query(Loan).count() == before
