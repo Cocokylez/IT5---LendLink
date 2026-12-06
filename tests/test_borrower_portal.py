@@ -1160,3 +1160,163 @@ def test_borrower_confirmation_requires_csrf(
 
     assert response.status_code == 400
     assert session.query(Loan).count() == before
+
+
+
+# MY APPLICATIONS TESTS
+
+def test_my_applications_requires_login(app):
+    client = app.test_client()
+
+    response = client.get("/borrower/applications")
+
+    assert response.status_code == 302
+
+
+def test_my_applications_denies_owner(app, active_loan):
+    client = app.test_client()
+
+    login_as(client, active_loan["owner_user_id"])
+
+    response = client.get("/borrower/applications")
+
+    assert response.status_code == 403
+
+
+@pytest.mark.parametrize(
+    "status",
+    ["pending", "approved", "rejected", "active", "completed"],
+)
+def test_my_applications_displays_status(
+    app, session, active_loan, status
+):
+    loan = session.get(Loan, active_loan["loan_id"])
+
+    loan.status = status
+
+    if status == "rejected":
+        loan.rejection_reason = "Incomplete requirements."
+
+    session.commit()
+
+    client = app.test_client()
+
+    login_as(client, loan.borrower.user_id)
+
+    response = client.get("/borrower/applications")
+
+    html = response.get_data(as_text=True)
+
+    assert response.status_code == 200
+    assert "My Applications" in html
+    assert status.title() in html
+    assert loan.lender.name in html
+    assert "3,000.00" in html
+
+    if status == "rejected":
+        assert "Incomplete requirements." in html
+
+
+def test_my_applications_empty_state(
+    app, session
+):
+    user = User(
+        email="emptyapplications@example.com",
+        role=User.ROLE_BORROWER,
+        is_active=True,
+    )
+
+    user.set_password("test-password")
+
+    session.add(user)
+    session.flush()
+
+    profile = BorrowerProfile(
+        user_id=user.id,
+        first_name="Empty",
+        last_name="Borrower",
+    )
+
+    session.add(profile)
+    session.commit()
+
+    client = app.test_client()
+
+    login_as(client, user.id)
+
+    response = client.get("/borrower/applications")
+
+    assert response.status_code == 200
+    assert "No Loan Applications Yet" in response.get_data(
+        as_text=True
+    )
+
+
+def test_my_applications_data_isolation(
+    app, session, active_loan
+):
+    existing_loan = session.get(
+        Loan, active_loan["loan_id"]
+    )
+
+    user = User(
+        email="privateapplications@example.com",
+        role=User.ROLE_BORROWER,
+        is_active=True,
+    )
+
+    user.set_password("test-password")
+
+    session.add(user)
+    session.flush()
+
+    profile = BorrowerProfile(
+        user_id=user.id,
+        first_name="Private",
+        last_name="Borrower",
+    )
+
+    session.add(profile)
+    session.flush()
+
+    other_loan = Loan(
+        borrower_profile_id=profile.id,
+        lender_id=existing_loan.lender_id,
+        principal=Decimal("98765.43"),
+        monthly_interest_rate=Decimal("2.0000"),
+        term_months=6,
+        status="pending",
+    )
+
+    session.add(other_loan)
+    session.commit()
+
+    client = app.test_client()
+
+    login_as(client, existing_loan.borrower.user_id)
+
+    response = client.get("/borrower/applications")
+
+    html = response.get_data(as_text=True)
+
+    assert response.status_code == 200
+    assert "3,000.00" in html
+    assert "98,765.43" not in html
+
+
+def test_dashboard_has_my_applications_link(
+    app, session, active_loan
+):
+    loan = session.get(Loan, active_loan["loan_id"])
+
+    client = app.test_client()
+
+    login_as(client, loan.borrower.user_id)
+
+    response = client.get("/borrower/")
+
+    html = response.get_data(as_text=True)
+
+    assert response.status_code == 200
+    assert "/borrower/applications" in html
+    assert "My Applications" in html

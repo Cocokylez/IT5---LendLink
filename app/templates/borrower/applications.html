@@ -1,0 +1,176 @@
+
+{% extends "base.html" %}
+
+{% block title %}My Applications | LendLink{% endblock %}
+
+{% block content %}
+
+<div class="container py-4">
+
+    <a href="{{ url_for('borrower.dashboard') }}"
+       class="btn btn-outline-secondary mb-3">
+        Back to Dashboard
+    </a>
+
+    <h2 class="mb-2">My Applications</h2>
+
+    <p class="text-muted mb-4">
+        Track your loan applications and their current status.
+    </p>
+
+    {% if applications %}
+
+        <div class="card shadow-sm">
+            <div class="card-body">
+
+                <div class="table-responsive">
+
+                    <table class="table table-hover align-middle">
+
+                        <thead class="table-light">
+                            <tr>
+                                <th>Application ID</th>
+                                <th>Lender</th>
+                                <th>Loan Offering</th>
+                                <th>Loan Amount</th>
+                                <th>Monthly Interest</th>
+                                <th>Term</th>
+                                <th>Status</th>
+                                <th>Remarks</th>
+                            </tr>
+                        </thead>
+
+                        <tbody>
+
+                            {% for loan in applications %}
+
+                            <tr>
+
+                                <td>#{{ loan.id }}</td>
+
+                                <td>{{ loan.lender.name }}</td>
+
+                                <td>
+                                    {% if loan.loan_offering %}
+                                        {{ loan.loan_offering.name }}
+                                    {% else %}
+                                        Not specified
+                                    {% endif %}
+                                </td>
+
+                                <td>
+                                    ₱{{ "{:,.2f}".format(loan.principal) }}
+                                </td>
+
+                                <td>
+                                    {{ "{:.4f}".format(loan.monthly_interest_rate) }}%
+                                </td>
+
+                                <td>
+                                    {{ loan.term_months }} months
+                                </td>
+
+                                <td>
+
+                                    {% if loan.status == "pending" %}
+
+                                        <span class="badge bg-warning text-dark">
+                                            Pending
+                                        </span>
+
+                                    {% elif loan.status == "approved" %}
+
+                                        <span class="badge bg-success">
+                                            Approved
+                                        </span>
+
+                                    {% elif loan.status == "rejected" %}
+
+                                        <span class="badge bg-danger">
+                                            Rejected
+                                        </span>
+
+                                    {% elif loan.status == "active" %}
+
+                                        <span class="badge bg-primary">
+                                            Active
+                                        </span>
+
+                                    {% elif loan.status == "completed" %}
+
+                                        <span class="badge bg-secondary">
+                                            Completed
+                                        </span>
+
+                                    {% else %}
+
+                                        {{ loan.status | title }}
+
+                                    {% endif %}
+
+                                </td>
+
+                                <td>
+
+                                    {% if loan.status == "pending" %}
+
+                                        Awaiting lender review.
+
+                                    {% elif loan.status == "approved" %}
+
+                                        Awaiting loan disbursement.
+
+                                    {% elif loan.status == "rejected" %}
+
+                                        {{ loan.rejection_reason or "No reason provided." }}
+
+                                    {% elif loan.status == "active" %}
+
+                                        Loan is currently active.
+
+                                    {% elif loan.status == "completed" %}
+
+                                        Loan fully repaid.
+
+                                    {% endif %}
+
+                                </td>
+
+                            </tr>
+
+                            {% endfor %}
+
+                        </tbody>
+
+                    </table>
+
+                </div>
+
+            </div>
+        </div>
+
+    {% else %}
+
+        <div class="alert alert-info">
+
+            <h5>No Loan Applications Yet</h5>
+
+            <p>
+                You have not submitted any loan applications.
+                Browse available loan offerings to get started.
+            </p>
+
+            <a href="{{ url_for('borrower.available_offerings') }}"
+               class="btn btn-primary">
+
+                Browse Loan Offerings
+
+            </a>
+
+        </div>
+
+    {% endif %}
+
+</div>
+
+{% endblock %}

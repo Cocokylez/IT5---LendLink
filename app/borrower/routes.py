@@ -400,3 +400,27 @@ def confirm_application(offering_id):
             offering_id=offering_id,
         )
     )
+
+
+
+# MY LOAN APPLICATIONS
+@borrower.route("/applications")
+@borrower_required
+def my_applications():
+    profile = current_user.borrower_profile
+
+    applications = db.session.scalars(
+        select(Loan)
+        .where(
+            Loan.borrower_profile_id == profile.id
+        )
+        .order_by(
+            Loan.created_at.desc(),
+            Loan.id.desc(),
+        )
+    ).all()
+
+    return render_template(
+        "borrower/applications.html",
+        applications=applications,
+    )
