@@ -1,11 +1,12 @@
 from flask import abort, flash, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import joinedload
 
 from app.extensions import db
 from app.lender import lender
 from app.lender.forms import LenderProfileForm
-from app.models import Lender, User
+from app.models import Lender, Loan, User
 
 
 @lender.get("/")
@@ -66,3 +67,30 @@ def profile(lender_id):
         return redirect(url_for("lender.profile", lender_id=lender_id))
 
     return render_template("lender/profile.html", form=form)
+
+
+@lender.get("/lenders/<int:lender_id>/applications")
+@login_required
+def applications(lender_id):
+    if not current_user.has_role(User.ROLE_OWNER):
+        abort(403)
+
+    owned_lender = db.first_or_404(
+        db.select(Lender).where(
+            Lender.id == lender_id,
+            Lender.owner_user_id == current_user.id,
+        )
+    )
+
+    loans = db.session.scalars(
+        db.select(Loan)
+        .where(Loan.lender_id == owned_lender.id)
+        .options(joinedload(Loan.borrower))
+        .order_by(Loan.created_at.desc(), Loan.id.desc())
+    ).all()
+
+    return render_template(
+        "lender/applications.html",
+        lender=owned_lender,
+        applications=loans,
+    )
