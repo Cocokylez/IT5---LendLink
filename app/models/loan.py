@@ -48,6 +48,25 @@ class Loan(db.Model):
         default=lambda: datetime.now(timezone.utc),
     )
 
+    __table_args__ = (
+        db.CheckConstraint(
+            "principal > 0",
+            name="ck_loans_principal_positive",
+        ),
+        db.CheckConstraint(
+            "monthly_interest_rate >= 0",
+            name="ck_loans_interest_nonnegative",
+        ),
+        db.CheckConstraint(
+            "term_months > 0",
+            name="ck_loans_term_positive",
+        ),
+        db.CheckConstraint(
+            "status IN ('pending', 'approved', 'rejected', 'active', 'completed')",
+            name="ck_loans_valid_status",
+        ),
+    )
+
     # Relationships
     borrower = db.relationship("BorrowerProfile")
     lender = db.relationship("Lender")

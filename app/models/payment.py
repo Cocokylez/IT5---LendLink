@@ -1,4 +1,3 @@
-
 from datetime import datetime, timezone
 
 from app.extensions import db
@@ -37,9 +36,29 @@ class Payment(db.Model):
     recorded_by = db.relationship("User")
 
     allocations = db.relationship(
-        "PaymentAllocation",
-        back_populates="payment",
-        cascade="all, delete-orphan",
+    "PaymentAllocation",
+    back_populates="payment",
+    foreign_keys="PaymentAllocation.payment_id",
+    passive_deletes="all",
+    )
+
+    reversal = db.relationship(
+    "PaymentReversal",
+    back_populates="payment",
+    uselist=False,
+    passive_deletes="all",
+    )
+
+    __table_args__ = (
+        db.UniqueConstraint(
+            "id",
+            "loan_id",
+            name="uq_payments_id_loan",
+        ),
+        db.CheckConstraint(
+            "amount > 0",
+            name="ck_payments_amount_positive",
+        ),
     )
 
     def __repr__(self):

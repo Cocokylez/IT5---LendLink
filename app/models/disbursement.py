@@ -31,6 +31,13 @@ class Disbursement(db.Model):
         default=lambda: datetime.now(timezone.utc),
     )
 
+    __table_args__ = (
+        db.CheckConstraint(
+            "amount > 0",
+            name="ck_disbursements_amount_positive",
+        ),
+    )
+
     loan = db.relationship("Loan", back_populates="disbursement")
     recorded_by = db.relationship("User")
 
