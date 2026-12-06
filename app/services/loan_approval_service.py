@@ -8,6 +8,7 @@ from app.extensions import db
 from app.models import Loan, Installment
 from app.services.loan_calculator import generate_schedule
 from app.services.authorization_service import require_lender_access
+from app.services.loan_limits import MAX_TERM
 
 
 def approve_loan(
@@ -54,6 +55,11 @@ def approve_loan(
 
         if term_months <= 0:
             raise ValueError("Loan term must be at least one month.")
+
+        if term_months > MAX_TERM:
+            raise ValueError(
+                f"Loan term cannot exceed {MAX_TERM} months."
+            )
 
         if (
             not isinstance(first_due_date, date)

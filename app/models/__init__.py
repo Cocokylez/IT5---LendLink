@@ -1,7 +1,7 @@
-
 from app.models.user import User
 from app.models.lender import Lender
 from app.models.borrower import BorrowerProfile
+from app.models.loan_offering import LoanOffering
 from app.models.loan import Loan
 from app.models.installment import Installment
 from app.models.disbursement import Disbursement
@@ -13,6 +13,7 @@ __all__ = [
     "User",
     "Lender",
     "BorrowerProfile",
+    "LoanOffering",
     "Loan",
     "Installment",
     "Disbursement",
