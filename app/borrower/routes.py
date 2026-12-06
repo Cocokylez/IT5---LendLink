@@ -8,7 +8,15 @@ from sqlalchemy import select, func
 
 from app.borrower import borrower
 from app.extensions import db
-from app.models import User, Loan, Installment, Lender
+
+from app.models import (
+    User,
+    Loan,
+    Installment,
+    Lender,
+    LoanOffering,
+)
+
 from app.services.loan_warning_service import get_borrower_loan_warnings
 from app.services.loan_offering_service import get_available_loan_offerings
 
@@ -124,4 +132,30 @@ def available_offerings():
         "borrower/offerings.html",
         offerings=offerings,
         selected_lender=selected_lender,
+    )
+
+
+
+@borrower.route("/offerings/<int:offering_id>")
+@borrower_required
+def offering_details(offering_id):
+    if not 1 <= offering_id <= 2147483647:
+        abort(404)
+
+    offering = db.session.scalar(
+        select(LoanOffering)
+        .join(Lender, LoanOffering.lender_id == Lender.id)
+        .where(
+            LoanOffering.id == offering_id,
+            LoanOffering.is_active.is_(True),
+            Lender.status == "approved",
+        )
+    )
+
+    if offering is None:
+        abort(404)
+
+    return render_template(
+        "borrower/offering_details.html",
+        offering=offering,
     )

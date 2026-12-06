@@ -1,0 +1,95 @@
+
+{% extends "base.html" %}
+
+{% block title %}Loan Offering Details | LendLink{% endblock %}
+
+{% block content %}
+<div class="container py-4">
+
+    <a href="{{ url_for('borrower.available_offerings') }}"
+       class="btn btn-outline-secondary mb-3">
+        Back to Loan Offerings
+    </a>
+
+    <h2 class="mb-4">Loan Offering Details</h2>
+
+    <div class="card shadow-sm">
+        <div class="card-body p-4">
+
+            <span class="badge bg-success mb-3">
+                Available
+            </span>
+
+            <h3>{{ offering.name }}</h3>
+
+            <p class="text-muted">
+                Offered by {{ offering.lender.name }}
+            </p>
+
+            <hr>
+
+            <h5>Description</h5>
+
+            <p>
+                {{ offering.description or "No description available." }}
+            </p>
+
+            <hr>
+
+            <h5 class="mb-3">Loan Terms</h5>
+
+            <div class="table-responsive">
+                <table class="table table-bordered">
+
+                    <tbody>
+                        <tr>
+                            <th>Minimum Loan Amount</th>
+                            <td>
+                                ₱{{ "{:,.2f}".format(offering.minimum_amount) }}
+                            </td>
+                        </tr>
+
+                        <tr>
+                            <th>Maximum Loan Amount</th>
+                            <td>
+                                ₱{{ "{:,.2f}".format(offering.maximum_amount) }}
+                            </td>
+                        </tr>
+
+                        <tr>
+                            <th>Flat Monthly Interest Rate</th>
+                            <td>
+                                {{ "{:.4f}".format(offering.monthly_interest_rate) }}%
+                            </td>
+                        </tr>
+
+                        <tr>
+                            <th>Minimum Repayment Term</th>
+                            <td>
+                                {{ offering.minimum_term_months }} months
+                            </td>
+                        </tr>
+
+                        <tr>
+                            <th>Maximum Repayment Term</th>
+                            <td>
+                                {{ offering.maximum_term_months }} months
+                            </td>
+                        </tr>
+                    </tbody>
+
+                </table>
+            </div>
+
+            <div class="alert alert-info mt-3 mb-0">
+                Please review the loan terms carefully.
+                Your requested amount and repayment term
+                must be within the limits of this offering.
+                All loan applications are subject to lender approval.
+            </div>
+
+        </div>
+    </div>
+
+</div>
+{% endblock %}

@@ -695,3 +695,266 @@ def test_borrower_navigation_links(
     )
 
     assert response.status_code == 200
+
+
+
+def test_guest_cannot_access_offering_details(app):
+    client = app.test_client()
+
+    response = client.get("/borrower/offerings/1")
+
+    assert response.status_code == 302
+    assert urlsplit(response.location).path == "/login"
+
+
+
+def test_owner_cannot_access_offering_details(
+    app, active_loan
+):
+    client = app.test_client()
+
+    login_as(client, active_loan["owner_user_id"])
+
+    response = client.get("/borrower/offerings/1")
+
+    assert response.status_code == 403
+
+
+
+def test_offering_details_displays_financial_terms(
+    app, session, active_loan
+):
+    loan = session.get(Loan, active_loan["loan_id"])
+
+    profile = session.get(
+        BorrowerProfile, loan.borrower_profile_id
+    )
+
+    offering = LoanOffering(
+        lender_id=loan.lender_id,
+        name="Personal Loan",
+        description="Personal loan for financial needs.",
+        minimum_amount=Decimal("5000.00"),
+        maximum_amount=Decimal("50000.00"),
+        monthly_interest_rate=Decimal("2.1250"),
+        minimum_term_months=3,
+        maximum_term_months=12,
+        is_active=True,
+    )
+
+    session.add(offering)
+    session.commit()
+
+    client = app.test_client()
+    login_as(client, profile.user_id)
+
+    response = client.get(
+        f"/borrower/offerings/{offering.id}"
+    )
+
+    html = response.get_data(as_text=True)
+
+    assert response.status_code == 200
+    assert "Loan Offering Details" in html
+    assert "Personal Loan" in html
+    assert "Test Lender" in html
+    assert "Personal loan for financial needs." in html
+    assert "₱5,000.00" in html
+    assert "₱50,000.00" in html
+    assert "2.1250%" in html
+    assert "3 months" in html
+    assert "12 months" in html
+
+
+
+def test_offering_details_description_fallback(
+    app, session, active_loan
+):
+    loan = session.get(Loan, active_loan["loan_id"])
+
+    profile = session.get(
+        BorrowerProfile, loan.borrower_profile_id
+    )
+
+    offering = LoanOffering(
+        lender_id=loan.lender_id,
+        name="Emergency Loan",
+        description=None,
+        minimum_amount=Decimal("1000.00"),
+        maximum_amount=Decimal("10000.00"),
+        monthly_interest_rate=Decimal("2.0000"),
+        minimum_term_months=3,
+        maximum_term_months=6,
+        is_active=True,
+    )
+
+    session.add(offering)
+    session.commit()
+
+    client = app.test_client()
+    login_as(client, profile.user_id)
+
+    response = client.get(
+        f"/borrower/offerings/{offering.id}"
+    )
+
+    html = response.get_data(as_text=True)
+
+    assert response.status_code == 200
+    assert "Emergency Loan" in html
+    assert "No description available." in html
+
+
+
+
+
+def test_offering_details_rejects_inactive_offering(
+    app, session, active_loan
+):
+    loan = session.get(Loan, active_loan["loan_id"])
+
+    profile = session.get(
+        BorrowerProfile, loan.borrower_profile_id
+    )
+
+    offering = LoanOffering(
+        lender_id=loan.lender_id,
+        name="Inactive Loan",
+        description="Unavailable loan offering.",
+        minimum_amount=Decimal("1000.00"),
+        maximum_amount=Decimal("10000.00"),
+        monthly_interest_rate=Decimal("2.0000"),
+        minimum_term_months=3,
+        maximum_term_months=6,
+        is_active=False,
+    )
+
+    session.add(offering)
+    session.commit()
+
+    client = app.test_client()
+    login_as(client, profile.user_id)
+
+    response = client.get(
+        f"/borrower/offerings/{offering.id}"
+    )
+
+    assert response.status_code == 404
+
+
+
+
+def test_offering_details_rejects_unapproved_lenders(
+    app, session, active_loan
+):
+    loan = session.get(Loan, active_loan["loan_id"])
+
+    profile = session.get(
+        BorrowerProfile, loan.borrower_profile_id
+    )
+
+    lender = session.get(Lender, loan.lender_id)
+
+    offering = LoanOffering(
+        lender_id=lender.id,
+        name="Restricted Loan",
+        description="Restricted loan offering.",
+        minimum_amount=Decimal("1000.00"),
+        maximum_amount=Decimal("10000.00"),
+        monthly_interest_rate=Decimal("2.0000"),
+        minimum_term_months=3,
+        maximum_term_months=6,
+        is_active=True,
+    )
+
+    session.add(offering)
+    session.commit()
+
+    client = app.test_client()
+    login_as(client, profile.user_id)
+
+    for status in ("pending", "rejected"):
+        lender.status = status
+        session.commit()
+
+        response = client.get(
+            f"/borrower/offerings/{offering.id}"
+        )
+
+        assert response.status_code == 404
+
+
+
+def test_offering_details_rejects_invalid_ids(
+    app, session, active_loan
+):
+    loan = session.get(Loan, active_loan["loan_id"])
+
+    profile = session.get(
+        BorrowerProfile, loan.borrower_profile_id
+    )
+
+    client = app.test_client()
+    login_as(client, profile.user_id)
+
+    for offering_id in (
+        "abc",
+        "0",
+        "-1",
+        "1.5",
+        "2147483647",
+        "2147483648",
+    ):
+        response = client.get(
+            f"/borrower/offerings/{offering_id}"
+        )
+
+        assert response.status_code == 404
+
+
+
+def test_offering_details_navigation_links(
+    app, session, active_loan
+):
+    loan = session.get(Loan, active_loan["loan_id"])
+
+    profile = session.get(
+        BorrowerProfile, loan.borrower_profile_id
+    )
+
+    offering = LoanOffering(
+        lender_id=loan.lender_id,
+        name="Personal Loan",
+        description="Loan for personal needs.",
+        minimum_amount=Decimal("5000.00"),
+        maximum_amount=Decimal("50000.00"),
+        monthly_interest_rate=Decimal("2.0000"),
+        minimum_term_months=3,
+        maximum_term_months=12,
+        is_active=True,
+    )
+
+    session.add(offering)
+    session.commit()
+
+    client = app.test_client()
+    login_as(client, profile.user_id)
+
+    response = client.get("/borrower/offerings")
+    html = response.get_data(as_text=True)
+
+    assert response.status_code == 200
+    assert "View Details" in html
+    assert (
+        f'href="/borrower/offerings/{offering.id}"'
+        in html
+    )
+
+    response = client.get(
+        f"/borrower/offerings/{offering.id}"
+    )
+    html = response.get_data(as_text=True)
+
+    assert response.status_code == 200
+    assert "Back to Loan Offerings" in html
+    assert 'href="/borrower/offerings"' in html

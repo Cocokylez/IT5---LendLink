@@ -70,6 +70,12 @@
                                 {{ offering.maximum_term_months }} months
                             </p>
 
+
+                             <a href="{{ url_for('borrower.offering_details', offering_id=offering.id) }}"
+   class="btn btn-primary w-100 mt-2">
+    View Details
+                             </a>
+
                         </div>
                     </div>
                 </div>
