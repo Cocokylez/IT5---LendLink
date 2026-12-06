@@ -1,3 +1,5 @@
+from datetime import date
+
 from flask import abort, flash, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 from sqlalchemy.exc import SQLAlchemyError
@@ -5,9 +7,10 @@ from sqlalchemy.orm import joinedload
 
 from app.extensions import db
 from app.lender import lender
-from app.lender.forms import LenderProfileForm
+from app.lender.forms import ApproveLoanForm, LenderProfileForm
 from app.models import Lender, Loan, User
-from app.services.loan_calculator import calculate_loan
+from app.services.loan_approval_service import approve_loan
+from app.services.loan_calculator import add_months, calculate_loan
 
 
 @lender.get("/")
@@ -97,13 +100,9 @@ def applications(lender_id):
     )
 
 
-@lender.get("/applications/<int:loan_id>")
-@login_required
-def application(loan_id):
-    if not current_user.has_role(User.ROLE_OWNER):
-        abort(403)
-
-    loan = db.first_or_404(
+def owned_loan_or_404(loan_id):
+    """Load a loan only if it belongs to one of the current owner's lenders."""
+    return db.first_or_404(
         db.select(Loan)
         .join(Loan.lender)
         .where(
@@ -112,9 +111,21 @@ def application(loan_id):
         )
     )
 
+
+def render_application(loan, approve_form=None, status=200):
     estimate = None
 
     if loan.status == "pending":
+        if approve_form is None:
+            approve_form = ApproveLoanForm(
+                data={
+                    "principal": loan.principal,
+                    "monthly_interest_rate": loan.monthly_interest_rate,
+                    "term_months": loan.term_months,
+                    "first_due_date": add_months(date.today(), 1),
+                }
+            )
+
         try:
             estimate = calculate_loan(
                 loan.principal,
@@ -124,8 +135,55 @@ def application(loan_id):
         except ValueError:
             estimate = None
 
-    return render_template(
+    page = render_template(
         "lender/application.html",
         loan=loan,
         estimate=estimate,
+        approve_form=approve_form,
     )
+    return page, status
+
+
+@lender.get("/applications/<int:loan_id>")
+@login_required
+def application(loan_id):
+    if not current_user.has_role(User.ROLE_OWNER):
+        abort(403)
+
+    return render_application(owned_loan_or_404(loan_id))
+
+
+@lender.post("/applications/<int:loan_id>/approve")
+@login_required
+def approve_application(loan_id):
+    if not current_user.has_role(User.ROLE_OWNER):
+        abort(403)
+
+    loan = owned_loan_or_404(loan_id)
+    form = ApproveLoanForm()
+
+    if not form.validate_on_submit():
+        if form.csrf_token.errors:
+            flash("The form expired. Please try again.", "danger")
+        return render_application(loan, approve_form=form, status=400)
+
+    try:
+        approve_loan(
+            loan_id=loan_id,
+            actor_user_id=current_user.id,
+            approved_principal=form.principal.data,
+            monthly_interest_rate=form.monthly_interest_rate.data,
+            term_months=form.term_months.data,
+            first_due_date=form.first_due_date.data,
+        )
+    except PermissionError:
+        abort(404)
+    except ValueError as error:
+        flash(str(error), "danger")
+        return redirect(url_for("lender.application", loan_id=loan_id))
+    except SQLAlchemyError:
+        flash("The application could not be approved. Please try again.", "danger")
+        return redirect(url_for("lender.application", loan_id=loan_id))
+
+    flash("Application approved. The repayment schedule has been created.", "success")
+    return redirect(url_for("lender.application", loan_id=loan_id))
