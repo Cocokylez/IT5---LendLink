@@ -13,6 +13,8 @@ from app.models import (
     Installment,
 )
 from app.services.authorization_service import require_lender_access
+from app.services.datetime_utils import ph_today
+from app.services.installment_status import determine_installment_status
 
 
 CENT = Decimal("0.01")
@@ -130,28 +132,25 @@ def reverse_payment(
                 money(installment.amount_paid) - allocated_amount
             )
 
-        today = as_of or date.today()
+        # Use the Philippine business date.
+        today = as_of or ph_today()
 
+        # Apply the shared installment status rules.
         for installment in installments:
-            outstanding = money(
-                money(installment.amount_due)
-                - money(installment.amount_paid)
+            installment.status = determine_installment_status(
+                amount_due=installment.amount_due,
+                amount_paid=installment.amount_paid,
+                due_date=installment.due_date,
+                as_of=today,
             )
 
-            if outstanding <= 0:
-                installment.status = "paid"
-            elif installment.due_date < today:
-                installment.status = "overdue"
-            elif installment.due_date <= today:
-                installment.status = "pending"
-            else:
-                installment.status = "upcoming"
-
+        # Reopen the loan and clear its completion timestamp.
         if any(
             money(item.amount_paid) < money(item.amount_due)
             for item in installments
         ):
             loan.status = "active"
+            loan.completed_at = None
 
         reversal = PaymentReversal(
             payment_id=payment.id,

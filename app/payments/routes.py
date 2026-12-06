@@ -1,0 +1,147 @@
+from flask import abort, flash, redirect, render_template, url_for
+from flask_login import current_user, login_required
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import joinedload, selectinload
+
+from app.extensions import db
+from app.models import Lender, Loan, Payment, PaymentAllocation, PaymentReversal, User
+from app.payments import payments
+from app.payments.forms import RecordPaymentForm
+from app.services.payment_service import record_payment
+
+
+def owned_loan_or_404(loan_id):
+    """Return a loan only if it belongs to the current owner."""
+    return db.first_or_404(
+        db.select(Loan)
+        .join(Loan.lender)
+        .where(
+            Loan.id == loan_id,
+            Lender.owner_user_id == current_user.id,
+        )
+    )
+
+
+@payments.get("/")
+@login_required
+def dashboard():
+    if not current_user.has_role(User.ROLE_OWNER):
+        abort(403)
+
+    loans = db.session.scalars(
+        db.select(Loan)
+        .join(Loan.lender)
+        .where(
+            Lender.owner_user_id == current_user.id,
+            Loan.status == "active",
+        )
+        .options(
+            joinedload(Loan.borrower),
+            joinedload(Loan.lender),
+        )
+        .order_by(Loan.created_at.desc(), Loan.id.desc())
+    ).all()
+
+    return render_template(
+        "payments/dashboard.html",
+        loans=loans,
+    )
+
+
+@payments.get("/loan/<int:loan_id>")
+@login_required
+def loan_detail(loan_id):
+    if not current_user.has_role(User.ROLE_OWNER):
+        abort(403)
+
+    loan = owned_loan_or_404(loan_id)
+
+    return render_template(
+        "payments/loan_detail.html",
+        loan=loan,
+    )
+
+
+@payments.route("/loan/<int:loan_id>/record", methods=["GET", "POST"])
+@login_required
+def record(loan_id):
+    if not current_user.has_role(User.ROLE_OWNER):
+        abort(403)
+
+    loan = owned_loan_or_404(loan_id)
+
+    if loan.status != "active":
+        flash("Payments can only be recorded for active loans.", "warning")
+        return redirect(url_for("payments.loan_detail", loan_id=loan_id))
+
+    form = RecordPaymentForm()
+
+    if form.validate_on_submit():
+        try:
+            record_payment(
+                loan_id=loan.id,
+                amount=form.amount.data,
+                payment_date=form.payment_date.data,
+                recorded_by_user_id=current_user.id,
+                reference_number=form.reference_number.data,
+                notes=form.notes.data,
+            )
+        except PermissionError:
+            abort(404)
+        except ValueError as error:
+            flash(str(error), "danger")
+            return render_template(
+                "payments/record.html",
+                loan=loan,
+                form=form,
+            ), 400
+        except SQLAlchemyError:
+            flash("The payment could not be recorded. Please try again.", "danger")
+            return render_template(
+                "payments/record.html",
+                loan=loan,
+                form=form,
+            ), 500
+
+        flash("Payment recorded successfully.", "success")
+        return redirect(url_for("payments.loan_detail", loan_id=loan_id))
+
+    if form.is_submitted() and form.csrf_token.errors:
+        flash("The form expired. Please try again.", "danger")
+
+    return render_template(
+        "payments/record.html",
+        loan=loan,
+        form=form,
+    ), 400 if form.is_submitted() else 200
+
+
+@payments.get("/loan/<int:loan_id>/history")
+@login_required
+def history(loan_id):
+    if not current_user.has_role(User.ROLE_OWNER):
+        abort(403)
+
+    loan = owned_loan_or_404(loan_id)
+
+    payment_records = db.session.scalars(
+        db.select(Payment)
+        .where(Payment.loan_id == loan.id)
+        .options(
+            joinedload(Payment.recorded_by),
+            joinedload(Payment.reversal).joinedload(
+                PaymentReversal.reversed_by
+            ),
+            selectinload(Payment.allocations).joinedload(
+                PaymentAllocation.installment
+            ),
+        )
+        .order_by(Payment.payment_date.desc(), Payment.id.desc())
+    ).all()
+
+    return render_template(
+        "payments/history.html",
+        loan=loan,
+        payment_records=payment_records,
+    )
+
