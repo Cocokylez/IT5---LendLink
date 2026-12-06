@@ -1,9 +1,10 @@
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
 from flask_wtf import FlaskForm
 from wtforms import (
     DateField,
+    DateTimeLocalField,
     DecimalField,
     IntegerField,
     StringField,
@@ -105,3 +106,43 @@ class RejectLoanForm(FlaskForm):
     # Named "reject", not "submit": the approve form on the same page
     # already has a button with the id "submit".
     reject = SubmitField("Reject application")
+
+
+# The Philippines has one time zone and no daylight saving time.
+PH_TIME = timezone(timedelta(hours=8))
+
+
+def ph_now():
+    """The current Philippine time to the minute, the way the form shows it."""
+    return datetime.now(PH_TIME).replace(second=0, microsecond=0, tzinfo=None)
+
+
+class DisburseLoanForm(FlaskForm):
+    amount = DecimalField(
+        "Amount released",
+        places=2,
+        validators=[
+            InputRequired(),
+            finite_number,
+            NumberRange(
+                min=Decimal("0.01"),
+                max=Decimal("9999999999.99"),
+                message="Enter an amount greater than zero.",
+            ),
+            max_decimal_places(2),
+        ],
+    )
+    disbursed_at = DateTimeLocalField(
+        "Released on (Philippine time)",
+        format=["%Y-%m-%dT%H:%M", "%Y-%m-%dT%H:%M:%S"],
+        validators=[InputRequired()],
+    )
+    reference_number = StringField(
+        "Reference number (optional)",
+        validators=[Optional(), Length(max=100)],
+    )
+    disburse = SubmitField("Record disbursement")
+
+    def validate_disbursed_at(self, field):
+        if field.data is not None and field.data > ph_now() + timedelta(minutes=5):
+            raise ValidationError("The release time can't be in the future.")
