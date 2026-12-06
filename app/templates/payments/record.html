@@ -1,0 +1,74 @@
+
+{% extends "base.html" %}
+
+{% block title %}Record Payment | LendLink{% endblock %}
+
+{% block content %}
+<div class="container">
+
+    <div class="mb-4">
+        <h1 class="h3">Record Payment</h1>
+        <p class="text-muted">
+            Loan #{{ loan.id }} — {{ loan.borrower.first_name }}
+            {{ loan.borrower.last_name }}
+        </p>
+    </div>
+
+    <div class="card shadow-sm">
+        <div class="card-body p-4">
+
+            <form method="POST">
+                {{ form.hidden_tag() }}
+
+                <div class="mb-3">
+                    {{ form.amount.label(class="form-label") }}
+                    {{ form.amount(class="form-control", placeholder="Enter payment amount") }}
+
+                    {% for error in form.amount.errors %}
+                        <div class="text-danger small">{{ error }}</div>
+                    {% endfor %}
+                </div>
+
+                <div class="mb-3">
+                    {{ form.payment_date.label(class="form-label") }}
+                    {{ form.payment_date(class="form-control") }}
+
+                    {% for error in form.payment_date.errors %}
+                        <div class="text-danger small">{{ error }}</div>
+                    {% endfor %}
+                </div>
+
+                <div class="mb-3">
+                    {{ form.reference_number.label(class="form-label") }}
+                    {{ form.reference_number(class="form-control", placeholder="Optional reference number") }}
+
+                    {% for error in form.reference_number.errors %}
+                        <div class="text-danger small">{{ error }}</div>
+                    {% endfor %}
+                </div>
+
+                <div class="mb-3">
+                    {{ form.notes.label(class="form-label") }}
+                    {{ form.notes(class="form-control", rows="4", placeholder="Optional payment notes") }}
+
+                    {% for error in form.notes.errors %}
+                        <div class="text-danger small">{{ error }}</div>
+                    {% endfor %}
+                </div>
+
+                <div class="d-flex gap-2">
+                    {{ form.submit(class="btn btn-primary") }}
+
+                    <a href="{{ url_for('payments.loan_detail', loan_id=loan.id) }}"
+                       class="btn btn-outline-secondary">
+                        Cancel
+                    </a>
+                </div>
+
+            </form>
+
+        </div>
+    </div>
+
+</div>
+{% endblock %}

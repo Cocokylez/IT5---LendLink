@@ -1,0 +1,119 @@
+
+{% extends "base.html" %}
+
+{% block title %}Loan Details | LendLink{% endblock %}
+
+{% block content %}
+<div class="container">
+
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="h3">Loan #{{ loan.id }}</h1>
+            <p class="text-muted mb-0">
+                Repayment schedule and payment information
+            </p>
+        </div>
+
+        <a href="{{ url_for('payments.dashboard') }}"
+           class="btn btn-outline-secondary">
+            Back to Payments
+        </a>
+    </div>
+
+    <div class="card shadow-sm mb-4">
+        <div class="card-header bg-white">
+            <h2 class="h5 mb-0">Loan Information</h2>
+        </div>
+
+        <div class="card-body">
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <strong>Borrower:</strong>
+                    {{ loan.borrower.first_name }}
+                    {{ loan.borrower.last_name }}
+                </div>
+
+                <div class="col-md-6 mb-3">
+                    <strong>Lender:</strong>
+                    {{ loan.lender.name }}
+                </div>
+
+                <div class="col-md-6 mb-3">
+                    <strong>Principal:</strong>
+                    ₱{{ "{:,.2f}".format(loan.principal) }}
+                </div>
+
+                <div class="col-md-6 mb-3">
+                    <strong>Status:</strong>
+                    {{ loan.status | title }}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="h4 mb-0">Repayment Schedule</h2>
+
+        <div>
+            {% if loan.status == "active" %}
+                <a href="{{ url_for('payments.record', loan_id=loan.id) }}"
+                   class="btn btn-primary btn-sm">
+                    Record Payment
+                </a>
+            {% endif %}
+
+            <a href="{{ url_for('payments.history', loan_id=loan.id) }}"
+               class="btn btn-outline-primary btn-sm">
+                Payment History
+            </a>
+        </div>
+    </div>
+
+    {% if loan.installments %}
+        <div class="card shadow-sm">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Installment</th>
+                            <th>Due Date</th>
+                            <th>Amount Due</th>
+                            <th>Amount Paid</th>
+                            <th>Outstanding</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        {% for installment in loan.installments %}
+                            <tr>
+                                <td>{{ installment.installment_number }}</td>
+                                <td>{{ installment.due_date }}</td>
+                                <td>₱{{ "{:,.2f}".format(installment.amount_due) }}</td>
+                                <td>₱{{ "{:,.2f}".format(installment.amount_paid) }}</td>
+                                <td>₱{{ "{:,.2f}".format(installment.outstanding_balance) }}</td>
+                                <td>
+                                    {% if installment.status == "paid" %}
+                                        <span class="badge bg-success">Paid</span>
+                                    {% elif installment.status == "overdue" %}
+                                        <span class="badge bg-danger">Overdue</span>
+                                    {% else %}
+                                        <span class="badge bg-warning text-dark">
+                                            {{ installment.status | title }}
+                                        </span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    {% else %}
+        <div class="alert alert-info">
+            No repayment schedule is available for this loan.
+        </div>
+    {% endif %}
+
+</div>
+{% endblock %}
