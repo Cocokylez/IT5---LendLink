@@ -12,7 +12,7 @@ from app.services.loan_rejection_service import reject_loan
 def test_reject_pending_loan(session, pending_loan, active_loan):
     loan = reject_loan(
         loan_id=pending_loan,
-        actor_user_id=active_loan["staff_user_id"],
+        actor_user_id=active_loan["owner_user_id"],
         reason="Insufficient supporting documents",
     )
 
@@ -26,7 +26,7 @@ def test_rejection_reason_is_required(
     with pytest.raises(ValueError, match="rejection reason is required"):
         reject_loan(
             loan_id=pending_loan,
-            actor_user_id=active_loan["staff_user_id"],
+            actor_user_id=active_loan["owner_user_id"],
             reason="   ",
         )
 
@@ -43,7 +43,7 @@ def test_approved_loan_cannot_be_rejected(
     with pytest.raises(ValueError, match="Only pending loans"):
         reject_loan(
             loan_id=approved_loan_for_rejection,
-            actor_user_id=active_loan["staff_user_id"],
+            actor_user_id=active_loan["owner_user_id"],
             reason="Test rejection",
         )
 
@@ -79,7 +79,7 @@ def approved_loan_for_rejection(
 ):
     approve_loan(
         loan_id=pending_loan,
-        actor_user_id=active_loan["staff_user_id"],
+        actor_user_id=active_loan["owner_user_id"],
         approved_principal=Decimal("10000.00"),
         monthly_interest_rate=Decimal("2"),
         term_months=6,

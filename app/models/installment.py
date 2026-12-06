@@ -1,4 +1,3 @@
-
 from datetime import datetime, timezone
 
 from app.extensions import db
@@ -38,20 +37,45 @@ class Installment(db.Model):
         nullable=False,
         default=lambda: datetime.now(timezone.utc),
     )
-
-    loan = db.relationship("Loan", back_populates="installments")
-
-    allocations = db.relationship(
-        "PaymentAllocation",
-        back_populates="installment",
-    )
-
     __table_args__ = (
         db.UniqueConstraint(
             "loan_id",
             "installment_number",
             name="uq_installment_loan_number",
         ),
+        db.UniqueConstraint(
+            "id",
+            "loan_id",
+            name="uq_installments_id_loan",
+        ),
+        db.CheckConstraint(
+            "installment_number > 0",
+            name="ck_installments_number_positive",
+        ),
+        db.CheckConstraint(
+            "amount_due > 0",
+            name="ck_installments_amount_due_positive",
+        ),
+        db.CheckConstraint(
+            "amount_paid >= 0",
+            name="ck_installments_amount_paid_nonnegative",
+        ),
+        db.CheckConstraint(
+            "amount_paid <= amount_due",
+            name="ck_installments_amount_paid_lte_due",
+        ),
+        db.CheckConstraint(
+            "status IN ('upcoming', 'pending', 'overdue', 'paid')",
+            name="ck_installments_valid_status",
+        ),
+    )
+
+    loan = db.relationship("Loan", back_populates="installments")
+
+    allocations = db.relationship(
+        "PaymentAllocation",
+        back_populates="installment",
+        foreign_keys="PaymentAllocation.installment_id",
     )
 
     @property

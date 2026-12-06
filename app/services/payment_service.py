@@ -8,13 +8,10 @@ from app.extensions import db
 from app.models import Loan, Installment, Payment, PaymentAllocation
 from app.services.authorization_service import require_lender_access
 
-
 CENT = Decimal("0.01")
-
 
 def money(value):
     return Decimal(str(value)).quantize(CENT)
-
 
 def record_payment(
     loan_id: int,
@@ -120,6 +117,7 @@ def record_payment(
                 PaymentAllocation(
                     payment_id=payment.id,
                     installment_id=installment.id,
+                    loan_id=loan.id,
                     amount=allocated,
                 )
             )
@@ -127,6 +125,7 @@ def record_payment(
             installment.amount_paid = money(
                 money(installment.amount_paid) + allocated
             )
+
             remaining = money(remaining - allocated)
 
             if installment.amount_paid >= installment.amount_due:
