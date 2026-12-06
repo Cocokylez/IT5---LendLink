@@ -1,4 +1,4 @@
-
+import pytest
 from datetime import datetime, timedelta, timezone
 from flask import template_rendered
 
@@ -958,3 +958,205 @@ def test_offering_details_navigation_links(
     assert response.status_code == 200
     assert "Back to Loan Offerings" in html
     assert 'href="/borrower/offerings"' in html
+
+
+
+@pytest.fixture
+def active_offering(session, active_loan):
+    loan = session.get(
+        Loan,
+        active_loan["loan_id"],
+    )
+
+    offering = LoanOffering(
+        lender_id=loan.lender_id,
+        name="Test Personal Loan",
+        description="Test loan offering.",
+        minimum_amount=Decimal("1000.00"),
+        maximum_amount=Decimal("50000.00"),
+        monthly_interest_rate=Decimal("2.0000"),
+        minimum_term_months=3,
+        maximum_term_months=12,
+        is_active=True,
+    )
+
+    session.add(offering)
+    session.commit()
+
+    return offering.id
+
+
+
+def get_application_tokens(client, url):
+    from html.parser import HTMLParser
+
+    class TokenParser(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.tokens = {}
+
+        def handle_starttag(self, tag, attrs):
+            if tag == "input":
+                attrs = dict(attrs)
+                name = attrs.get("name")
+
+                if name in ("csrf_token", "preview_token"):
+                    self.tokens[name] = attrs.get("value", "")
+
+    response = client.get(url)
+    assert response.status_code == 200
+
+    parser = TokenParser()
+    parser.feed(response.get_data(as_text=True))
+
+    return parser.tokens
+
+
+def create_application_preview(client, offering_id):
+    url = f"/borrower/offerings/{offering_id}"
+
+    tokens = get_application_tokens(client, url)
+
+    response = client.post(
+        url,
+        data={
+            "csrf_token": tokens["csrf_token"],
+            "requested_amount": "10000.00",
+            "term_months": "6",
+        },
+    )
+
+    return response
+
+
+def test_borrower_application_preview(
+    app, session, active_offering, active_loan
+):
+    loan = session.get(Loan, active_loan["loan_id"])
+    client = app.test_client()
+    login_as(client, loan.borrower.user_id)
+
+    before = session.query(Loan).count()
+
+    response = create_application_preview(
+        client, active_offering
+    )
+
+    assert response.status_code == 200
+    assert b"Loan Repayment Preview" in response.data
+    assert b"11,200.00" in response.data
+    assert b"1,200.00" in response.data
+    assert b"Confirm and Submit Application" in response.data
+    assert session.query(Loan).count() == before
+
+
+def test_borrower_application_confirmation(
+    app, session, active_offering, active_loan
+):
+    import re
+    from html import unescape
+
+    loan = session.get(Loan, active_loan["loan_id"])
+    borrower_id = loan.borrower_profile_id
+
+    client = app.test_client()
+    login_as(client, loan.borrower.user_id)
+
+    response = create_application_preview(
+        client, active_offering
+    )
+
+    assert response.status_code == 200
+
+    html = response.get_data(as_text=True)
+
+    preview_token = re.search(
+        r'name="preview_token"\s+value="([^"]+)"',
+        html,
+    )
+
+    csrf_token = re.search(
+        r'name="csrf_token"\s+value="([^"]+)"',
+        html,
+    )
+
+    assert preview_token is not None
+    assert csrf_token is not None
+
+    response = client.post(
+        f"/borrower/offerings/{active_offering}/confirm",
+        data={
+            "preview_token": unescape(preview_token.group(1)),
+            "csrf_token": unescape(csrf_token.group(1)),
+        },
+    )
+
+    assert response.status_code == 302
+
+    application = session.query(Loan).filter_by(
+        loan_offering_id=active_offering
+    ).one()
+
+    assert application.borrower_profile_id == borrower_id
+    assert application.status == "pending"
+    assert application.principal == Decimal("10000.00")
+    assert application.monthly_interest_rate == Decimal("2.0000")
+    assert application.term_months == 6
+    assert not application.installments
+
+
+@pytest.mark.parametrize(
+    "amount, term",
+    [
+        ("500.00", "6"),
+        ("60000.00", "6"),
+        ("10000.00", "2"),
+        ("10000.00", "13"),
+        ("10000.00", "121"),
+        ("-100.00", "6"),
+        ("NaN", "6"),
+    ],
+)
+def test_borrower_invalid_application(
+    app, session, active_offering, active_loan,
+    amount, term
+):
+    loan = session.get(Loan, active_loan["loan_id"])
+    client = app.test_client()
+    login_as(client, loan.borrower.user_id)
+
+    url = f"/borrower/offerings/{active_offering}"
+    tokens = get_application_tokens(client, url)
+
+    before = session.query(Loan).count()
+
+    response = client.post(
+        url,
+        data={
+            "csrf_token": tokens["csrf_token"],
+            "requested_amount": amount,
+            "term_months": term,
+        },
+    )
+
+    assert response.status_code == 200
+    assert b'name="preview_token"' not in response.data
+    assert session.query(Loan).count() == before
+
+
+def test_borrower_confirmation_requires_csrf(
+    app, session, active_offering, active_loan
+):
+    loan = session.get(Loan, active_loan["loan_id"])
+    client = app.test_client()
+    login_as(client, loan.borrower.user_id)
+
+    before = session.query(Loan).count()
+
+    response = client.post(
+        f"/borrower/offerings/{active_offering}/confirm",
+        data={"preview_token": "invalid-token"},
+    )
+
+    assert response.status_code == 400
+    assert session.query(Loan).count() == before
