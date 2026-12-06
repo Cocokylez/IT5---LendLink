@@ -77,6 +77,56 @@
         </div>
     </section>
 {% endif %}
+{% if approve_form and loan.status == "pending" %}
+    <section class="card shadow-sm mt-4">
+        <div class="card-body">
+            <h2 class="h5 mb-1">Approve application</h2>
+            <p class="text-muted">
+                Confirm the terms. The repayment schedule is created from these values.
+            </p>
+
+            <form method="post" action="{{ url_for('lender.approve_application', loan_id=loan.id) }}">
+                {{ approve_form.hidden_tag() }}
+
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        {{ approve_form.principal.label(class="form-label") }}
+                        {{ approve_form.principal(class="form-control") }}
+                        {% for error in approve_form.principal.errors %}
+                            <div class="text-danger">{{ error }}</div>
+                        {% endfor %}
+                    </div>
+
+                    <div class="col-md-6">
+                        {{ approve_form.monthly_interest_rate.label(class="form-label") }}
+                        {{ approve_form.monthly_interest_rate(class="form-control") }}
+                        {% for error in approve_form.monthly_interest_rate.errors %}
+                            <div class="text-danger">{{ error }}</div>
+                        {% endfor %}
+                    </div>
+
+                    <div class="col-md-6">
+                        {{ approve_form.term_months.label(class="form-label") }}
+                        {{ approve_form.term_months(class="form-control") }}
+                        {% for error in approve_form.term_months.errors %}
+                            <div class="text-danger">{{ error }}</div>
+                        {% endfor %}
+                    </div>
+
+                    <div class="col-md-6">
+                        {{ approve_form.first_due_date.label(class="form-label") }}
+                        {{ approve_form.first_due_date(class="form-control") }}
+                        {% for error in approve_form.first_due_date.errors %}
+                            <div class="text-danger">{{ error }}</div>
+                        {% endfor %}
+                    </div>
+                </div>
+
+                {{ approve_form.submit(class="btn btn-success mt-3") }}
+            </form>
+        </div>
+    </section>
+{% endif %}
 
 <h2 class="h5 mt-4">Repayment schedule</h2>
 {% if loan.installments %}
