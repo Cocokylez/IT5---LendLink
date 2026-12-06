@@ -1,3 +1,4 @@
+
 from flask import Flask, render_template
 from app.payments import payments as payments_blueprint
 from config import Config
@@ -5,6 +6,7 @@ from app.extensions import db, migrate, login_manager, csrf
 from app.auth import auth
 from app.reports import reports as reports_blueprint
 from app.lender import lender as lender_blueprint
+from app.services.datetime_utils import to_ph_time
 import app.models  # noqa: F401
 
 
@@ -30,6 +32,16 @@ def create_app(config_class=Config):
     login_manager.login_view = "auth.login"
     login_manager.login_message = "Please log in to access this page."
     login_manager.login_message_category = "info"
+
+    # Register reusable Philippine timestamp formatting.
+    @app.template_filter("ph_datetime")
+    def format_ph_datetime(value):
+        local_time = to_ph_time(value)
+
+        if local_time is None:
+            return "N/A"
+
+        return local_time.strftime("%b %d, %Y %I:%M:%S %p") + " (PHT)"
 
     # Load route decorators before registering the blueprints.
     from app.payments import routes as payments_routes  # noqa: F401

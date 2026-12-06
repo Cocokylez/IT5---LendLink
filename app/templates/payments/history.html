@@ -60,7 +60,7 @@
 
                         <div class="col-md-6 mb-2">
                             <strong>Recorded At:</strong><br>
-                            {{ payment.created_at }}
+                            {{ payment.created_at | ph_datetime }}
                         </div>
                     </div>
 
@@ -124,7 +124,7 @@
 
                         <p class="mb-0">
                             <strong>Reversed At:</strong>
-                            {{ payment.reversal.reversed_at }}
+                            {{ payment.reversal.reversed_at | ph_datetime }}
                         </p>
                     {% endif %}
 
