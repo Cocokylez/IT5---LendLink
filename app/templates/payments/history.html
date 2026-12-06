@@ -1,0 +1,142 @@
+
+{% extends "base.html" %}
+
+{% block title %}Payment History | LendLink{% endblock %}
+
+{% block content %}
+<div class="container">
+
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="h3">Payment History</h1>
+            <p class="text-muted mb-0">
+                Loan #{{ loan.id }} —
+                {{ loan.borrower.first_name }}
+                {{ loan.borrower.last_name }}
+            </p>
+        </div>
+
+        <a href="{{ url_for('payments.loan_detail', loan_id=loan.id) }}"
+           class="btn btn-outline-secondary">
+            Back to Loan
+        </a>
+    </div>
+
+    {% if payment_records %}
+        {% for payment in payment_records %}
+            <div class="card shadow-sm mb-3">
+                <div class="card-header bg-white d-flex justify-content-between">
+                    <strong>Payment #{{ payment.id }}</strong>
+
+                    {% if payment.reversal %}
+                        <span class="badge bg-danger">Reversed</span>
+                    {% else %}
+                        <span class="badge bg-success">Recorded</span>
+                    {% endif %}
+                </div>
+
+                <div class="card-body">
+
+                    <div class="row mb-3">
+                        <div class="col-md-4 mb-2">
+                            <strong>Amount:</strong><br>
+                            ₱{{ "{:,.2f}".format(payment.amount) }}
+                        </div>
+
+                        <div class="col-md-4 mb-2">
+                            <strong>Payment Date:</strong><br>
+                            {{ payment.payment_date }}
+                        </div>
+
+                        <div class="col-md-4 mb-2">
+                            <strong>Reference Number:</strong><br>
+                            {{ payment.reference_number or "N/A" }}
+                        </div>
+
+                        <div class="col-md-6 mb-2">
+                            <strong>Recorded By:</strong><br>
+                            {{ payment.recorded_by.email }}
+                        </div>
+
+                        <div class="col-md-6 mb-2">
+                            <strong>Recorded At:</strong><br>
+                            {{ payment.created_at }}
+                        </div>
+                    </div>
+
+                    {% if payment.notes %}
+                        <p>
+                            <strong>Notes:</strong>
+                            {{ payment.notes }}
+                        </p>
+                    {% endif %}
+
+                    <hr>
+
+                    <h2 class="h6">Payment Allocations</h2>
+
+                    {% if payment.allocations %}
+                        <div class="table-responsive">
+                            <table class="table table-sm table-bordered">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Installment</th>
+                                        <th>Due Date</th>
+                                        <th>Allocated Amount</th>
+                                    </tr>
+                                </thead>
+
+                                <tbody>
+                                    {% for allocation in payment.allocations %}
+                                        <tr>
+                                            <td>
+                                                {{ allocation.installment.installment_number }}
+                                            </td>
+                                            <td>
+                                                {{ allocation.installment.due_date }}
+                                            </td>
+                                            <td>
+                                                ₱{{ "{:,.2f}".format(allocation.amount) }}
+                                            </td>
+                                        </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    {% else %}
+                        <p class="text-muted">No allocations found.</p>
+                    {% endif %}
+
+                    {% if payment.reversal %}
+                        <hr>
+
+                        <h2 class="h6 text-danger">Reversal Information</h2>
+
+                        <p class="mb-1">
+                            <strong>Reason:</strong>
+                            {{ payment.reversal.reason }}
+                        </p>
+
+                        <p class="mb-1">
+                            <strong>Reversed By:</strong>
+                            {{ payment.reversal.reversed_by.email }}
+                        </p>
+
+                        <p class="mb-0">
+                            <strong>Reversed At:</strong>
+                            {{ payment.reversal.reversed_at }}
+                        </p>
+                    {% endif %}
+
+                </div>
+            </div>
+        {% endfor %}
+
+    {% else %}
+        <div class="alert alert-info">
+            No payment records found for this loan.
+        </div>
+    {% endif %}
+
+</div>
+{% endblock %}

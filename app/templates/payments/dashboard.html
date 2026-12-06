@@ -1,0 +1,65 @@
+
+{% extends "base.html" %}
+
+{% block title %}Payments | LendLink{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="h3">Payments Dashboard</h1>
+            <p class="text-muted mb-0">
+                Manage loan payments and repayment records.
+            </p>
+        </div>
+    </div>
+
+    {% if loans %}
+        <div class="card shadow-sm">
+            <div class="card-header bg-white">
+                <h2 class="h5 mb-0">Active Loans</h2>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Loan ID</th>
+                            <th>Borrower</th>
+                            <th>Lender</th>
+                            <th>Loan Amount</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        {% for loan in loans %}
+                            <tr>
+                                <td>#{{ loan.id }}</td>
+                                <td>
+                                    {{ loan.borrower.first_name }}
+                                    {{ loan.borrower.last_name }}
+                                </td>
+                                <td>{{ loan.lender.name }}</td>
+                                <td>₱{{ "{:,.2f}".format(loan.principal) }}</td>
+                                <td>
+                                    <a
+                                        href="{{ url_for('payments.loan_detail', loan_id=loan.id) }}"
+                                        class="btn btn-primary btn-sm"
+                                    >
+                                        View Payments
+                                    </a>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    {% else %}
+        <div class="alert alert-info">
+            No active loans found.
+        </div>
+    {% endif %}
+</div>
+{% endblock %}
