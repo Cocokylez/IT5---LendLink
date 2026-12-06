@@ -1,4 +1,3 @@
-
 from datetime import datetime, timezone
 
 from app.extensions import db
@@ -20,6 +19,13 @@ class Loan(db.Model):
         db.Integer,
         db.ForeignKey("lenders.id"),
         nullable=False,
+        index=True,
+    )
+
+    # Loan offering
+    loan_offering_id = db.Column(
+        db.Integer,
+        nullable=True,
         index=True,
     )
 
@@ -49,6 +55,11 @@ class Loan(db.Model):
     )
 
     __table_args__ = (
+        db.ForeignKeyConstraint(
+            ["loan_offering_id", "lender_id"],
+            ["loan_offerings.id", "loan_offerings.lender_id"],
+            name="fk_loans_offering_lender",
+        ),
         db.CheckConstraint(
             "principal > 0",
             name="ck_loans_principal_positive",
@@ -70,6 +81,17 @@ class Loan(db.Model):
     # Relationships
     borrower = db.relationship("BorrowerProfile")
     lender = db.relationship("Lender")
+
+    loan_offering = db.relationship(
+        "LoanOffering",
+        foreign_keys=[loan_offering_id],
+        primaryjoin=(
+            "and_("
+            "Loan.loan_offering_id == LoanOffering.id, "
+            "Loan.lender_id == LoanOffering.lender_id"
+            ")"
+        ),
+    )
 
     installments = db.relationship(
         "Installment",
