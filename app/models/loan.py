@@ -15,6 +15,7 @@ class Loan(db.Model):
         nullable=False,
         index=True,
     )
+
     lender_id = db.Column(
         db.Integer,
         db.ForeignKey("lenders.id"),
@@ -29,6 +30,12 @@ class Loan(db.Model):
         index=True,
     )
 
+    # Application idempotency
+    application_submission_key = db.Column(
+        db.String(64),
+        nullable=True,
+    )
+
     # Agreed loan terms
     principal = db.Column(db.Numeric(12, 2), nullable=False)
     monthly_interest_rate = db.Column(db.Numeric(7, 4), nullable=False)
@@ -41,6 +48,7 @@ class Loan(db.Model):
         default="pending",
         index=True,
     )
+
     rejection_reason = db.Column(db.Text, nullable=True)
 
     # Important dates
@@ -55,6 +63,10 @@ class Loan(db.Model):
     )
 
     __table_args__ = (
+        db.UniqueConstraint(
+            "application_submission_key",
+            name="uq_loans_application_submission_key",
+        ),
         db.ForeignKeyConstraint(
             ["loan_offering_id", "lender_id"],
             ["loan_offerings.id", "loan_offerings.lender_id"],
@@ -99,11 +111,13 @@ class Loan(db.Model):
         cascade="all, delete-orphan",
         order_by="Installment.installment_number",
     )
+
     disbursement = db.relationship(
         "Disbursement",
         back_populates="loan",
         uselist=False,
     )
+
     payments = db.relationship(
         "Payment",
         back_populates="loan",
