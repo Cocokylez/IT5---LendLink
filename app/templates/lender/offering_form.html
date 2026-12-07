@@ -1,0 +1,197 @@
+
+{% extends "base.html" %}
+
+{% block title %}{{ page_title }} | LendLink{% endblock %}
+
+{% macro render_field(field, help_text=None, prefix=None, suffix=None) %}
+<div class="mb-3">
+    {{ field.label(class="form-label fw-semibold") }}
+
+    {% if prefix or suffix %}
+    <div class="input-group has-validation">
+
+        {% if prefix %}
+        <span class="input-group-text">{{ prefix }}</span>
+        {% endif %}
+
+        {{ field(
+            class="form-control" ~
+            (" is-invalid" if field.errors else "")
+        ) }}
+
+        {% if suffix %}
+        <span class="input-group-text">{{ suffix }}</span>
+        {% endif %}
+
+        {% for error in field.errors %}
+        <div class="invalid-feedback">{{ error }}</div>
+        {% endfor %}
+
+    </div>
+    {% else %}
+
+        {{ field(
+            class="form-control" ~
+            (" is-invalid" if field.errors else "")
+        ) }}
+
+        {% for error in field.errors %}
+        <div class="invalid-feedback">{{ error }}</div>
+        {% endfor %}
+
+    {% endif %}
+
+    {% if help_text %}
+    <div class="form-text">{{ help_text }}</div>
+    {% endif %}
+</div>
+{% endmacro %}
+
+{% block content %}
+
+<div class="mb-4">
+    <a href="{{ url_for('lender.offerings', lender_id=lender.id) }}"
+       class="btn btn-outline-secondary btn-sm mb-3">
+        Back to loan offerings
+    </a>
+
+    <h1 class="h2 mb-1">{{ page_title }}</h1>
+    <p class="text-muted">{{ lender.name }}</p>
+</div>
+
+{% if lender.status != "approved" %}
+<div class="alert alert-warning">
+    Your lender profile is not yet approved.
+    This offering will not be available to borrowers
+    until your lender profile is approved.
+</div>
+{% endif %}
+
+<div class="card shadow-sm">
+    <div class="card-body p-4">
+
+        <form method="POST">
+            {{ form.hidden_tag() }}
+
+            {% for error in form.csrf_token.errors %}
+            <div class="alert alert-danger">{{ error }}</div>
+            {% endfor %}
+
+            <h2 class="h5 mb-3">Offering information</h2>
+
+            {{ render_field(
+                form.name,
+                "Enter a recognizable name, such as Personal Loan or Business Loan."
+            ) }}
+
+            {{ render_field(
+                form.description,
+                "Optional. Describe the purpose, requirements, or conditions of this offering."
+            ) }}
+
+            <hr class="my-4">
+
+            <h2 class="h5 mb-3">Loan amount limits</h2>
+
+            <p class="text-muted small">
+                Define the minimum and maximum amounts
+                borrowers can request.
+            </p>
+
+            <div class="row">
+                <div class="col-md-6">
+                    {{ render_field(
+                        form.minimum_amount,
+                        prefix="₱"
+                    ) }}
+                </div>
+
+                <div class="col-md-6">
+                    {{ render_field(
+                        form.maximum_amount,
+                        prefix="₱"
+                    ) }}
+                </div>
+            </div>
+
+            <hr class="my-4">
+
+            <h2 class="h5 mb-3">Interest rate</h2>
+
+            <div class="row">
+                <div class="col-md-6">
+                    {{ render_field(
+                        form.monthly_interest_rate,
+                        "Enter 3 for a 3% flat monthly interest rate.",
+                        suffix="%"
+                    ) }}
+                </div>
+            </div>
+
+            <div class="alert alert-light border">
+                LendLink calculates interest using the
+                flat monthly interest method.
+
+                <div class="mt-2">
+                    <strong>Total interest:</strong>
+                    Principal × Monthly interest rate × Term
+                </div>
+            </div>
+
+            <hr class="my-4">
+
+            <h2 class="h5 mb-3">Repayment term limits</h2>
+
+            <p class="text-muted small">
+                Define the repayment periods available to borrowers.
+                All repayment terms are measured in months.
+            </p>
+
+            <div class="row">
+                <div class="col-md-6">
+                    {{ render_field(
+                        form.minimum_term_months,
+                        suffix="months"
+                    ) }}
+                </div>
+
+                <div class="col-md-6">
+                    {{ render_field(
+                        form.maximum_term_months,
+                        suffix="months"
+                    ) }}
+                </div>
+            </div>
+
+            {% if offering %}
+            <div class="alert alert-info mt-3">
+                <strong>Important:</strong>
+                Updating this offering will affect future loan
+                applications only. Existing loan terms and
+                repayment schedules will not be automatically changed.
+            </div>
+            {% else %}
+            <div class="alert alert-info mt-3">
+                New loan offerings are active by default.
+                Borrowers can view and apply for this offering
+                if your lender profile is approved.
+            </div>
+            {% endif %}
+
+            <hr class="my-4">
+
+            <div class="d-flex flex-wrap gap-2">
+                {{ form.submit(class="btn btn-primary") }}
+
+                <a href="{{ url_for('lender.offerings', lender_id=lender.id) }}"
+                   class="btn btn-outline-secondary">
+                    Cancel
+                </a>
+            </div>
+
+        </form>
+
+    </div>
+</div>
+
+{% endblock %}

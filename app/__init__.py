@@ -49,6 +49,7 @@ def create_app(config_class=Config):
     from app.auth import routes  # noqa: F401
     from app.reports import routes as reports_routes  # noqa: F401
     from app.lender import routes as lender_routes  # noqa: F401
+    from app.lender import offering_routes  # noqa: F401
     from app.borrower import routes as borrower_routes  # noqa: F401
 
     app.register_blueprint(auth)

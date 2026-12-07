@@ -1,3 +1,4 @@
+
 {% extends "base.html" %}
 
 {% block title %}Lender dashboard | LendLink{% endblock %}
@@ -12,18 +13,28 @@
             <p><strong>Status:</strong> {{ lender.status | title }}</p>
             <p>{{ lender.description or "No description provided." }}</p>
 
-            <a
-                class="btn btn-outline-primary me-2"
-                href="{{ url_for('lender.profile', lender_id=lender.id) }}"
-            >
-                Manage profile
-            </a>
-            <a
-                class="btn btn-primary"
-                href="{{ url_for('lender.applications', lender_id=lender.id) }}"
-            >
-                View applications
-            </a>
+            <div class="d-flex flex-wrap gap-2">
+                <a
+                    class="btn btn-outline-primary"
+                    href="{{ url_for('lender.profile', lender_id=lender.id) }}"
+                >
+                    Manage profile
+                </a>
+
+                <a
+                    class="btn btn-outline-primary"
+                    href="{{ url_for('lender.offerings', lender_id=lender.id) }}"
+                >
+                    Manage loan offerings
+                </a>
+
+                <a
+                    class="btn btn-primary"
+                    href="{{ url_for('lender.applications', lender_id=lender.id) }}"
+                >
+                    View applications
+                </a>
+            </div>
         </div>
     </section>
 {% else %}
