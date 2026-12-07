@@ -1,0 +1,173 @@
+
+{% extends "base.html" %}
+
+{% block title %}Loan offerings | LendLink{% endblock %}
+
+{% block content %}
+
+<div class="mb-4">
+    <a href="{{ url_for('lender.dashboard') }}"
+       class="btn btn-outline-secondary btn-sm mb-3">
+        Back to dashboard
+    </a>
+
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div>
+            <h1 class="h2 mb-1">Loan offerings</h1>
+            <p class="text-muted mb-0">{{ lender.name }}</p>
+        </div>
+
+        <a href="{{ url_for('lender.create_offering', lender_id=lender.id) }}"
+           class="btn btn-primary">
+            Create loan offering
+        </a>
+    </div>
+</div>
+
+{% if lender.status != "approved" %}
+<div class="alert alert-warning">
+    Your lender profile is not yet approved.
+    You can manage loan offerings, but borrowers cannot view
+    or apply for them until your lender profile is approved.
+</div>
+{% endif %}
+
+{% if offerings %}
+
+<div class="card shadow-sm">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th scope="col">Offering</th>
+                    <th scope="col">Loan amount</th>
+                    <th scope="col">Monthly interest</th>
+                    <th scope="col">Repayment term</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Actions</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                {% for offering in offerings %}
+                <tr>
+                    <td>
+                        <div class="fw-semibold">
+                            {{ offering.name }}
+                        </div>
+
+                        {% if offering.description %}
+                        <small class="text-muted">
+                            {{ offering.description | truncate(100) }}
+                        </small>
+                        {% endif %}
+                    </td>
+
+                    <td>
+                        <div>
+                            ₱{{ "{:,.2f}".format(offering.minimum_amount) }}
+                        </div>
+                        <small class="text-muted">to</small>
+                        <div>
+                            ₱{{ "{:,.2f}".format(offering.maximum_amount) }}
+                        </div>
+                    </td>
+
+                    <td>
+                        {{ "{:.4f}".format(offering.monthly_interest_rate).rstrip("0").rstrip(".") }}%
+                        <div class="small text-muted">Flat monthly rate</div>
+                    </td>
+
+                    <td>
+                        {{ offering.minimum_term_months }}
+                        –
+                        {{ offering.maximum_term_months }}
+                        months
+                    </td>
+
+                    <td>
+                        {% if offering.is_active %}
+                            <span class="badge text-bg-success">
+                                Active
+                            </span>
+                        {% else %}
+                            <span class="badge text-bg-secondary">
+                                Inactive
+                            </span>
+                        {% endif %}
+                    </td>
+
+                    <td>
+                        <div class="d-flex flex-wrap gap-2">
+
+                            <a href="{{ url_for('lender.edit_offering', offering_id=offering.id) }}"
+                               class="btn btn-outline-primary btn-sm">
+                                Edit
+                            </a>
+
+                            {% if offering.is_active %}
+
+                            <form method="POST"
+                                  action="{{ url_for('lender.deactivate_offering', offering_id=offering.id) }}"
+                                  onsubmit="return confirm('Deactivate this loan offering? Existing loans will not be affected.');">
+
+                                {{ status_form.csrf_token(id="csrf_deactivate_" ~ offering.id) }}
+
+                                <button type="submit"
+                                        class="btn btn-outline-danger btn-sm">
+                                    Deactivate
+                                </button>
+                            </form>
+
+                            {% else %}
+
+                            <form method="POST"
+                                  action="{{ url_for('lender.activate_offering', offering_id=offering.id) }}">
+
+                                {{ status_form.csrf_token(id="csrf_activate_" ~ offering.id) }}
+
+                                <button type="submit"
+                                        class="btn btn-outline-success btn-sm">
+                                    Activate
+                                </button>
+                            </form>
+
+                            {% endif %}
+
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% else %}
+
+<div class="card shadow-sm">
+    <div class="card-body text-center py-5">
+        <h2 class="h5">No loan offerings yet</h2>
+
+        <p class="text-muted">
+            Create your first loan offering to define the loan amounts,
+            interest rate, and repayment terms available to borrowers.
+        </p>
+
+        <a href="{{ url_for('lender.create_offering', lender_id=lender.id) }}"
+           class="btn btn-primary">
+            Create your first offering
+        </a>
+    </div>
+</div>
+
+{% endif %}
+
+<div class="alert alert-info mt-4">
+    <strong>Important:</strong>
+    Changes to loan offerings apply to future loan applications.
+    Existing loan applications and repayment schedules are not
+    automatically modified.
+</div>
+
+{% endblock %}

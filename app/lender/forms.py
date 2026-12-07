@@ -1,3 +1,4 @@
+
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
@@ -20,6 +21,8 @@ from wtforms.validators import (
     StopValidation,
     ValidationError,
 )
+
+from app.services.loan_limits import MAX_AMOUNT, MAX_RATE, MAX_TERM
 
 
 class LenderProfileForm(FlaskForm):
@@ -146,3 +149,116 @@ class DisburseLoanForm(FlaskForm):
     def validate_disbursed_at(self, field):
         if field.data is not None and field.data > ph_now() + timedelta(minutes=5):
             raise ValidationError("The release time can't be in the future.")
+
+
+class LoanOfferingForm(FlaskForm):
+    name = StringField(
+        "Offering name",
+        validators=[
+            DataRequired(message="Enter an offering name."),
+            Length(max=150),
+        ],
+    )
+
+    description = TextAreaField(
+        "Description",
+        validators=[Optional()],
+    )
+
+    minimum_amount = DecimalField(
+        "Minimum loan amount",
+        places=2,
+        validators=[
+            InputRequired(),
+            finite_number,
+            NumberRange(
+                min=Decimal("0.01"),
+                max=MAX_AMOUNT,
+            ),
+            max_decimal_places(2),
+        ],
+    )
+
+    maximum_amount = DecimalField(
+        "Maximum loan amount",
+        places=2,
+        validators=[
+            InputRequired(),
+            finite_number,
+            NumberRange(
+                min=Decimal("0.01"),
+                max=MAX_AMOUNT,
+            ),
+            max_decimal_places(2),
+        ],
+    )
+
+    monthly_interest_rate = DecimalField(
+        "Monthly interest rate (%)",
+        places=4,
+        validators=[
+            InputRequired(),
+            finite_number,
+            NumberRange(
+                min=Decimal("0"),
+                max=MAX_RATE,
+            ),
+            max_decimal_places(4),
+        ],
+    )
+
+    minimum_term_months = IntegerField(
+        "Minimum repayment term (months)",
+        validators=[
+            InputRequired(),
+            NumberRange(min=1, max=MAX_TERM),
+        ],
+    )
+
+    maximum_term_months = IntegerField(
+        "Maximum repayment term (months)",
+        validators=[
+            InputRequired(),
+            NumberRange(min=1, max=MAX_TERM),
+        ],
+    )
+
+    submit = SubmitField("Save loan offering")
+
+    def validate_description(self, field):
+        description = (field.data or "").strip()
+
+        if len(description.encode("utf-8")) > 65535:
+            raise ValidationError("The description is too long.")
+
+    def validate_maximum_amount(self, field):
+        minimum = self.minimum_amount.data
+        maximum = field.data
+
+        if (
+            minimum is not None
+            and maximum is not None
+            and minimum.is_finite()
+            and maximum.is_finite()
+            and maximum < minimum
+        ):
+            raise ValidationError(
+                "Maximum amount cannot be below minimum amount."
+            )
+
+    def validate_maximum_term_months(self, field):
+        minimum = self.minimum_term_months.data
+        maximum = field.data
+
+        if (
+            minimum is not None
+            and maximum is not None
+            and maximum < minimum
+        ):
+            raise ValidationError(
+                "Maximum repayment term cannot be below minimum term."
+            )
+
+
+class LoanOfferingStatusForm(FlaskForm):
+    submit = SubmitField("Update status")
