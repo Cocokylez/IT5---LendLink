@@ -48,11 +48,13 @@ def create_app(config_class=Config):
     from app.auth import routes  # noqa: F401
     from app.reports import routes as reports_routes  # noqa: F401
     from app.lender import routes as lender_routes  # noqa: F401
+    from app.lender import offering_routes  # noqa: F401
 
     app.register_blueprint(auth)
     app.register_blueprint(reports_blueprint)
     app.register_blueprint(lender_blueprint)
     app.register_blueprint(payments_blueprint)
+
     from app.auth.commands import create_owner
 
     app.cli.add_command(create_owner)
