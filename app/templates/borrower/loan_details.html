@@ -103,6 +103,13 @@
                     awaiting loan disbursement.
                 </div>
 
+            {% elif loan.status == "active" %}
+
+                <div class="alert alert-info mb-0">
+                    Your loan has been disbursed and is currently active.
+                    Review your repayment schedule and remaining balance.
+                </div>
+
             {% elif loan.status == "completed" %}
 
                 <div class="alert alert-success mb-0">
@@ -148,6 +155,47 @@
     {% if loan.status in ("approved", "active", "completed") %}
 
         <h4 class="mb-3">Repayment Summary</h4>
+
+        {% if loan.status == "approved" %}
+            <div class="alert alert-info">
+                This repayment schedule is for your approved loan.
+                Your loan is not yet active until disbursement.
+            </div>
+        {% endif %}
+
+        {% if loan.status == "active" and overdue_count > 0 %}
+            <div class="alert alert-danger" role="alert">
+                <strong>Overdue Installment Warning</strong>
+                <p class="mb-0">
+                    This loan has {{ overdue_count }} overdue
+                    installment(s). Please coordinate with your lender
+                    regarding your outstanding repayments.
+                    No automatic late fees are applied.
+                </p>
+            </div>
+        {% endif %}
+
+        {% if next_installment %}
+            <div class="alert {{ 'alert-danger' if installment_statuses[next_installment.id] == 'overdue' else 'alert-info' }}">
+                <h5>Next Unpaid Installment</h5>
+                <p class="mb-1">
+                    <strong>Installment:</strong>
+                    #{{ next_installment.installment_number }}
+                </p>
+                <p class="mb-1">
+                    <strong>Due Date:</strong>
+                    {{ next_installment.due_date.strftime("%b %d, %Y") }}
+                </p>
+                <p class="mb-1">
+                    <strong>Remaining Amount:</strong>
+                    ₱{{ "{:,.2f}".format(next_installment.outstanding_balance) }}
+                </p>
+                <p class="mb-0">
+                    <strong>Status:</strong>
+                    {{ installment_statuses[next_installment.id] | title }}
+                </p>
+            </div>
+        {% endif %}
 
         {% if installments %}
 
@@ -217,9 +265,19 @@
 
                                 {% for item in installments %}
 
-                                    <tr>
+                                    {% set effective_status = installment_statuses[item.id] %}
+                                    {% set is_next = next_installment and item.id == next_installment.id %}
 
-                                        <td>{{ item.installment_number }}</td>
+                                    <tr{% if is_next %} class="{{ 'table-danger' if effective_status == 'overdue' else 'table-info' }}"{% endif %}>
+
+                                        <td>
+                                            {{ item.installment_number }}
+                                            {% if is_next %}
+                                                <span class="badge bg-primary">
+                                                    Next Unpaid
+                                                </span>
+                                            {% endif %}
+                                        </td>
 
                                         <td>
                                             {{ item.due_date.strftime("%b %d, %Y") }}
@@ -246,8 +304,8 @@
                                                 "upcoming": "secondary"
                                             } %}
 
-                                            <span class="badge bg-{{ installment_colors.get(item.status, 'secondary') }}">
-                                                {{ item.status | title }}
+                                            <span class="badge bg-{{ installment_colors.get(effective_status, 'secondary') }}">
+                                                {{ effective_status | title }}
                                             </span>
 
                                         </td>
@@ -270,6 +328,7 @@
 
             <div class="alert alert-info">
                 No repayment schedule available yet.
+                Please check again later or contact your lender.
             </div>
 
         {% endif %}
@@ -356,6 +415,8 @@
 
                     <div class="alert alert-info mb-0">
                         No payment records available yet.
+                        Recorded payments will appear here once processed
+                        by authorized lender personnel.
                     </div>
 
                 {% endif %}

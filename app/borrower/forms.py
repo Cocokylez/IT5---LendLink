@@ -1,4 +1,3 @@
-
 from decimal import Decimal
 
 from flask_wtf import FlaskForm
@@ -37,12 +36,18 @@ class LoanApplicationForm(FlaskForm):
         "Requested loan amount",
         places=2,
         validators=[
-            InputRequired(),
+            InputRequired(
+                message="Please enter your requested loan amount."
+            ),
             finite_number,
             NumberRange(
                 min=Decimal("0.01"),
                 max=MAX_AMOUNT,
-                message="Enter a valid loan amount.",
+                message=(
+                    "Enter a valid loan amount. "
+                    f"The amount must be between 0.01 "
+                    f"and {MAX_AMOUNT:,.2f} pesos."
+                ),
             ),
             max_decimal_places(2),
         ],
@@ -51,7 +56,9 @@ class LoanApplicationForm(FlaskForm):
     term_months = IntegerField(
         "Repayment term (months)",
         validators=[
-            InputRequired(),
+            InputRequired(
+                message="Please enter your repayment term in months."
+            ),
             NumberRange(
                 min=1,
                 max=MAX_TERM,

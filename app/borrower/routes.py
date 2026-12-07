@@ -21,6 +21,8 @@ from secrets import token_urlsafe
 from app.borrower import borrower
 from app.extensions import db
 from app.borrower.forms import LoanApplicationForm
+from app.services.datetime_utils import ph_today
+from app.services.installment_status import determine_installment_status
 
 from app.models import (
     User,
@@ -493,8 +495,49 @@ def loan_details(loan_id):
             reverse=True,
         )
 
+    next_installment = None
+    overdue_count = 0
+    installment_statuses = {
+        item.id: item.status for item in installments
+    }
+
+    if loan.status == "active":
+        today = ph_today()
+
+        installment_statuses = {
+            item.id: determine_installment_status(
+                item.amount_due,
+                item.amount_paid,
+                item.due_date,
+                as_of=today,
+            )
+            for item in installments
+        }
+
+        unpaid_installments = [
+            item for item in installments
+            if item.outstanding_balance > 0
+        ]
+
+        next_installment = min(
+            unpaid_installments,
+            key=lambda item: (
+                item.due_date,
+                item.installment_number,
+            ),
+            default=None,
+        )
+
+        overdue_count = sum(
+            status == "overdue"
+            for status in installment_statuses.values()
+        )
+
     return render_template(
         "borrower/loan_details.html",
+        next_installment=next_installment,
+        overdue_count=overdue_count,
+        installment_statuses=installment_statuses,
         loan=loan,
         installments=installments,
         payments=payments,

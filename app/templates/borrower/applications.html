@@ -30,13 +30,15 @@
                         <thead class="table-light">
                             <tr>
                                 <th>Application ID</th>
+                                <th>Date Submitted</th>
                                 <th>Lender</th>
                                 <th>Loan Offering</th>
                                 <th>Loan Amount</th>
                                 <th>Monthly Interest</th>
                                 <th>Term</th>
                                 <th>Status</th>
-                                <th>Remarks</th><th>Action</th>
+                                <th>Remarks</th>
+                                <th>Action</th>
                             </tr>
                         </thead>
 
@@ -47,6 +49,7 @@
                             <tr>
 
                                 <td>#{{ loan.id }}</td>
+                                <td>{{ loan.created_at | ph_datetime }}</td>
 
                                 <td>{{ loan.lender.name }}</td>
 

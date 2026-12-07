@@ -1967,3 +1967,370 @@ def test_security_allows_new_confirmation_with_same_terms(
         first.application_submission_key
         != second.application_submission_key
     )
+
+
+# BORROWER PORTAL FINALIZATION TESTS
+
+def test_finalization_submission_date_ph_time(
+    app, session, active_loan
+):
+    loan = session.get(Loan, active_loan["loan_id"])
+
+    loan.created_at = datetime(
+        2026, 12, 7, 18, 30, 0,
+        tzinfo=timezone.utc,
+    )
+    session.commit()
+
+    client = app.test_client()
+    login_as(client, loan.borrower.user_id)
+
+    response = client.get("/borrower/applications")
+    html = response.get_data(as_text=True)
+
+    assert response.status_code == 200
+    assert "Date Submitted" in html
+    assert "Dec 08, 2026 02:30:00 AM (PHT)" in html
+
+
+@pytest.mark.parametrize(
+    "amount, term, message, invalid_field",
+    [
+        (
+            "", "6",
+            "Please enter your requested loan amount.",
+            "requested_amount",
+        ),
+        (
+            "10000.00", "",
+            "Please enter your repayment term in months.",
+            "term_months",
+        ),
+    ],
+)
+def test_finalization_required_field_feedback(
+    app, session, active_loan, active_offering,
+    amount, term, message, invalid_field,
+):
+    from html.parser import HTMLParser
+
+    class FieldParser(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.invalid_fields = set()
+
+        def handle_starttag(self, tag, attrs):
+            attrs = dict(attrs)
+
+            if (
+                tag == "input"
+                and "is-invalid" in attrs.get("class", "").split()
+            ):
+                self.invalid_fields.add(attrs.get("name"))
+
+    loan = session.get(Loan, active_loan["loan_id"])
+    client = app.test_client()
+    login_as(client, loan.borrower.user_id)
+
+    url = f"/borrower/offerings/{active_offering}"
+    tokens = get_application_tokens(client, url)
+
+    before = session.query(Loan).count()
+
+    response = client.post(
+        url,
+        data={
+            "csrf_token": tokens["csrf_token"],
+            "requested_amount": amount,
+            "term_months": term,
+        },
+    )
+
+    html = response.get_data(as_text=True)
+
+    assert response.status_code == 200
+    assert message in html
+    assert 'name="preview_token"' not in html
+    assert session.query(Loan).count() == before
+
+    parser = FieldParser()
+    parser.feed(html)
+
+    assert parser.invalid_fields == {invalid_field}
+
+
+@pytest.mark.parametrize(
+    "days_offset, expected_status",
+    [
+        (-1, "overdue"),
+        (0, "pending"),
+        (1, "upcoming"),
+    ],
+)
+def test_finalization_next_unpaid_installment(
+    app, session, active_loan, monkeypatch,
+    days_offset, expected_status,
+):
+    from datetime import date
+
+    today = date(2026, 12, 7)
+
+    monkeypatch.setattr(
+        "app.borrower.routes.ph_today",
+        lambda: today,
+    )
+
+    loan = session.get(Loan, active_loan["loan_id"])
+    first, second, third = loan.installments
+
+    first.due_date = today - timedelta(days=30)
+    first.amount_paid = first.amount_due
+    first.status = "paid"
+
+    second.due_date = today + timedelta(days=days_offset)
+    second.amount_paid = Decimal("250.00")
+    second.status = "upcoming"
+
+    third.due_date = today + timedelta(days=30)
+    third.amount_paid = Decimal("0.00")
+    third.status = "upcoming"
+
+    session.commit()
+
+    client = app.test_client()
+    login_as(client, loan.borrower.user_id)
+
+    captured = {}
+
+    def record_template(sender, template, context, **extra):
+        captured.update(context)
+
+    with template_rendered.connected_to(record_template, app):
+        response = client.get(f"/borrower/loans/{loan.id}")
+
+    html = response.get_data(as_text=True)
+
+    assert response.status_code == 200
+    assert "Next Unpaid Installment" in html
+    assert captured["next_installment"].id == second.id
+
+    assert (
+        captured["next_installment"].outstanding_balance
+        == Decimal("750.00")
+    )
+
+    assert (
+        captured["installment_statuses"][second.id]
+        == expected_status
+    )
+
+    assert captured["total_paid"] == Decimal("1250.00")
+    assert captured["outstanding_balance"] == Decimal("1750.00")
+
+    if expected_status == "overdue":
+        assert captured["overdue_count"] == 1
+        assert "Overdue Installment Warning" in html
+        assert "No automatic late fees are applied." in html
+    else:
+        assert captured["overdue_count"] == 0
+        assert "Overdue Installment Warning" not in html
+
+    session.refresh(second)
+    assert second.status == "upcoming"
+
+
+def test_finalization_overdue_warning_is_loan_specific(
+    app, session, active_loan, monkeypatch
+):
+    from datetime import date
+
+    today = date(2026, 12, 7)
+
+    monkeypatch.setattr(
+        "app.borrower.routes.ph_today",
+        lambda: today,
+    )
+
+    loan = session.get(Loan, active_loan["loan_id"])
+
+    for number, item in enumerate(
+        loan.installments, start=1
+    ):
+        item.due_date = today + timedelta(days=30 * number)
+        item.status = "upcoming"
+
+    other_loan = Loan(
+        borrower_profile_id=loan.borrower_profile_id,
+        lender_id=loan.lender_id,
+        principal=Decimal("1000.00"),
+        monthly_interest_rate=Decimal("0"),
+        term_months=1,
+        status="active",
+    )
+
+    session.add(other_loan)
+    session.flush()
+
+    session.add(
+        Installment(
+            loan_id=other_loan.id,
+            installment_number=1,
+            due_date=today - timedelta(days=1),
+            amount_due=Decimal("1000.00"),
+            amount_paid=Decimal("0.00"),
+            status="upcoming",
+        )
+    )
+
+    session.commit()
+
+    client = app.test_client()
+    login_as(client, loan.borrower.user_id)
+
+    response = client.get(f"/borrower/loans/{loan.id}")
+
+    assert response.status_code == 200
+    assert b"Overdue Installment Warning" not in response.data
+
+    response = client.get(
+        f"/borrower/loans/{other_loan.id}"
+    )
+
+    assert response.status_code == 200
+    assert b"Overdue Installment Warning" in response.data
+
+
+@pytest.mark.parametrize(
+    "status",
+    ["pending", "approved", "rejected", "completed"],
+)
+def test_finalization_inactive_loan_has_no_next_due_warning(
+    app, session, active_loan, status
+):
+    loan = session.get(Loan, active_loan["loan_id"])
+    loan.status = status
+
+    if status == "completed":
+        for item in loan.installments:
+            item.amount_paid = item.amount_due
+            item.status = "paid"
+
+    session.commit()
+
+    client = app.test_client()
+    login_as(client, loan.borrower.user_id)
+
+    response = client.get(f"/borrower/loans/{loan.id}")
+
+    assert response.status_code == 200
+    assert b"Next Unpaid Installment" not in response.data
+    assert b"Overdue Installment Warning" not in response.data
+
+    if status == "approved":
+        assert b"not yet active until disbursement" in response.data
+
+
+def test_finalization_reversed_and_recorded_payment_balances(
+    app, session, active_loan
+):
+    from datetime import date
+    from app.models.payment import Payment
+    from app.models.payment_reversal import PaymentReversal
+
+    loan = session.get(Loan, active_loan["loan_id"])
+    owner_id = active_loan["owner_user_id"]
+
+    recorded = Payment(
+        loan_id=loan.id,
+        amount=Decimal("250.00"),
+        payment_date=date(2026, 1, 15),
+        reference_number="FINALIZATION-RECORDED",
+        recorded_by_user_id=owner_id,
+    )
+
+    reversed_payment = Payment(
+        loan_id=loan.id,
+        amount=Decimal("400.00"),
+        payment_date=date(2026, 1, 16),
+        reference_number="FINALIZATION-REVERSED",
+        recorded_by_user_id=owner_id,
+    )
+
+    session.add_all([recorded, reversed_payment])
+    session.flush()
+
+    session.add(
+        PaymentReversal(
+            payment_id=reversed_payment.id,
+            reason="Test reversal",
+            reversed_by_user_id=owner_id,
+        )
+    )
+
+    loan.installments[0].amount_paid = Decimal("250.00")
+
+    session.commit()
+
+    client = app.test_client()
+    login_as(client, loan.borrower.user_id)
+
+    captured = {}
+
+    def record_template(sender, template, context, **extra):
+        captured.update(context)
+
+    with template_rendered.connected_to(record_template, app):
+        response = client.get(f"/borrower/loans/{loan.id}")
+
+    html = response.get_data(as_text=True)
+
+    assert response.status_code == 200
+    assert "FINALIZATION-RECORDED" in html
+    assert "FINALIZATION-REVERSED" in html
+    assert "Recorded" in html
+    assert "Reversed" in html
+
+    assert captured["total_repayment"] == Decimal("3000.00")
+    assert captured["total_paid"] == Decimal("250.00")
+    assert captured["outstanding_balance"] == Decimal("2750.00")
+
+    assert (
+        captured["next_installment"].outstanding_balance
+        == Decimal("750.00")
+    )
+
+
+def test_finalization_other_borrower_cannot_view_repayment_data(
+    app, session, active_loan
+):
+    loan = session.get(Loan, active_loan["loan_id"])
+
+    other_user = User(
+        email="finalization-other@example.com",
+        role=User.ROLE_BORROWER,
+        is_active=True,
+    )
+
+    other_user.set_password("test-password")
+    session.add(other_user)
+    session.flush()
+
+    session.add(
+        BorrowerProfile(
+            user_id=other_user.id,
+            first_name="Other",
+            last_name="Borrower",
+        )
+    )
+
+    session.commit()
+
+    client = app.test_client()
+    login_as(client, other_user.id)
+
+    response = client.get(f"/borrower/loans/{loan.id}")
+
+    assert response.status_code == 404
+    assert b"Next Unpaid Installment" not in response.data
+    assert b"Outstanding Balance" not in response.data
+    assert b"Payment History" not in response.data
