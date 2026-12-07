@@ -1,0 +1,377 @@
+
+{% extends "base.html" %}
+
+{% block title %}Loan Details | LendLink{% endblock %}
+
+{% block content %}
+
+<div class="container py-4">
+
+    <a href="{{ url_for('borrower.my_applications') }}"
+       class="btn btn-outline-secondary mb-3">
+        Back to My Applications
+    </a>
+
+    <h2>Loan Details #{{ loan.id }}</h2>
+
+    <p class="text-muted mb-4">
+        Monitor your loan information and repayments.
+    </p>
+
+    <!-- LOAN INFORMATION -->
+
+    <div class="card shadow-sm mb-4">
+
+        <div class="card-header bg-primary text-white">
+            <h5 class="mb-0">Loan Information</h5>
+        </div>
+
+        <div class="card-body">
+
+            <div class="row g-3">
+
+                <div class="col-md-6">
+                    <strong>Lender</strong>
+                    <p>{{ loan.lender.name }}</p>
+                </div>
+
+                <div class="col-md-6">
+                    <strong>Loan Offering</strong>
+                    <p>
+                        {% if loan.loan_offering %}
+                            {{ loan.loan_offering.name }}
+                        {% else %}
+                            Not specified
+                        {% endif %}
+                    </p>
+                </div>
+
+                <div class="col-md-6">
+                    <strong>Loan Amount</strong>
+                    <p>₱{{ "{:,.2f}".format(loan.principal) }}</p>
+                </div>
+
+                <div class="col-md-6">
+                    <strong>Flat Monthly Interest Rate</strong>
+                    <p>{{ "{:.4f}".format(loan.monthly_interest_rate) }}%</p>
+                </div>
+
+                <div class="col-md-6">
+                    <strong>Repayment Term</strong>
+                    <p>{{ loan.term_months }} months</p>
+                </div>
+
+                <div class="col-md-6">
+                    <strong>Status</strong>
+                    <p>
+
+                        {% set colors = {
+                            "pending": "warning text-dark",
+                            "approved": "success",
+                            "rejected": "danger",
+                            "active": "primary",
+                            "completed": "secondary"
+                        } %}
+
+                        <span class="badge bg-{{ colors.get(loan.status, 'secondary') }}">
+                            {{ loan.status | title }}
+                        </span>
+
+                    </p>
+                </div>
+
+            </div>
+
+            {% if loan.status == "pending" %}
+
+                <div class="alert alert-warning mb-0">
+                    Your application is awaiting lender review.
+                    Repayment schedules are not yet available.
+                </div>
+
+            {% elif loan.status == "rejected" %}
+
+                <div class="alert alert-danger mb-0">
+                    <strong>Rejection Reason:</strong>
+                    {{ loan.rejection_reason or "No reason provided." }}
+                </div>
+
+            {% elif loan.status == "approved" %}
+
+                <div class="alert alert-info mb-0">
+                    Your application has been approved and is
+                    awaiting loan disbursement.
+                </div>
+
+            {% elif loan.status == "completed" %}
+
+                <div class="alert alert-success mb-0">
+                    Your loan has been fully repaid.
+                </div>
+
+            {% endif %}
+
+        </div>
+
+    </div>
+
+    <!-- LOAN DISBURSEMENT -->
+
+    {% if disbursement %}
+
+        <div class="card shadow-sm mb-4">
+
+            <div class="card-header">
+                <h5 class="mb-0">Loan Disbursement</h5>
+            </div>
+
+            <div class="card-body">
+
+                <p>
+                    <strong>Released Amount:</strong>
+                    ₱{{ "{:,.2f}".format(disbursement.amount) }}
+                </p>
+
+                <p class="mb-0">
+                    <strong>Reference Number:</strong>
+                    {{ disbursement.reference_number or "Not provided" }}
+                </p>
+
+            </div>
+
+        </div>
+
+    {% endif %}
+
+    <!-- REPAYMENT SUMMARY -->
+
+    {% if loan.status in ("approved", "active", "completed") %}
+
+        <h4 class="mb-3">Repayment Summary</h4>
+
+        {% if installments %}
+
+            <div class="row g-3 mb-4">
+
+                <div class="col-md-4">
+                    <div class="card shadow-sm h-100">
+                        <div class="card-body">
+                            <h6 class="text-muted">Total Repayment</h6>
+                            <h4>
+                                ₱{{ "{:,.2f}".format(total_repayment) }}
+                            </h4>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-md-4">
+                    <div class="card shadow-sm h-100">
+                        <div class="card-body">
+                            <h6 class="text-muted">Total Paid</h6>
+                            <h4 class="text-success">
+                                ₱{{ "{:,.2f}".format(total_paid) }}
+                            </h4>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-md-4">
+                    <div class="card shadow-sm h-100">
+                        <div class="card-body">
+                            <h6 class="text-muted">Outstanding Balance</h6>
+                            <h4 class="text-primary">
+                                ₱{{ "{:,.2f}".format(outstanding_balance) }}
+                            </h4>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- REPAYMENT SCHEDULE -->
+
+            <div class="card shadow-sm mb-4">
+
+                <div class="card-header">
+                    <h5 class="mb-0">Repayment Schedule</h5>
+                </div>
+
+                <div class="card-body">
+
+                    <div class="table-responsive">
+
+                        <table class="table table-hover align-middle">
+
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Installment</th>
+                                    <th>Due Date</th>
+                                    <th>Amount Due</th>
+                                    <th>Amount Paid</th>
+                                    <th>Balance</th>
+                                    <th>Status</th>
+                                </tr>
+                            </thead>
+
+                            <tbody>
+
+                                {% for item in installments %}
+
+                                    <tr>
+
+                                        <td>{{ item.installment_number }}</td>
+
+                                        <td>
+                                            {{ item.due_date.strftime("%b %d, %Y") }}
+                                        </td>
+
+                                        <td>
+                                            ₱{{ "{:,.2f}".format(item.amount_due) }}
+                                        </td>
+
+                                        <td>
+                                            ₱{{ "{:,.2f}".format(item.amount_paid) }}
+                                        </td>
+
+                                        <td>
+                                            ₱{{ "{:,.2f}".format(item.outstanding_balance) }}
+                                        </td>
+
+                                        <td>
+
+                                            {% set installment_colors = {
+                                                "paid": "success",
+                                                "overdue": "danger",
+                                                "pending": "warning text-dark",
+                                                "upcoming": "secondary"
+                                            } %}
+
+                                            <span class="badge bg-{{ installment_colors.get(item.status, 'secondary') }}">
+                                                {{ item.status | title }}
+                                            </span>
+
+                                        </td>
+
+                                    </tr>
+
+                                {% endfor %}
+
+                            </tbody>
+
+                        </table>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+        {% else %}
+
+            <div class="alert alert-info">
+                No repayment schedule available yet.
+            </div>
+
+        {% endif %}
+
+    {% endif %}
+
+    <!-- PAYMENT HISTORY -->
+
+    {% if loan.status in ("active", "completed") %}
+
+        <div class="card shadow-sm mb-4">
+
+            <div class="card-header">
+                <h5 class="mb-0">Payment History</h5>
+            </div>
+
+            <div class="card-body">
+
+                {% if payments %}
+
+                    <div class="table-responsive">
+
+                        <table class="table table-hover align-middle">
+
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Payment ID</th>
+                                    <th>Payment Date</th>
+                                    <th>Amount</th>
+                                    <th>Reference Number</th>
+                                    <th>Status</th>
+                                </tr>
+                            </thead>
+
+                            <tbody>
+
+                                {% for payment in payments %}
+
+                                    <tr>
+
+                                        <td>#{{ payment.id }}</td>
+
+                                        <td>
+                                            {{ payment.payment_date.strftime("%b %d, %Y") }}
+                                        </td>
+
+                                        <td>
+                                            ₱{{ "{:,.2f}".format(payment.amount) }}
+                                        </td>
+
+                                        <td>
+                                            {{ payment.reference_number or "Not provided" }}
+                                        </td>
+
+                                        <td>
+
+                                            {% if payment.reversal %}
+
+                                                <span class="badge bg-danger">
+                                                    Reversed
+                                                </span>
+
+                                            {% else %}
+
+                                                <span class="badge bg-success">
+                                                    Recorded
+                                                </span>
+
+                                            {% endif %}
+
+                                        </td>
+
+                                    </tr>
+
+                                {% endfor %}
+
+                            </tbody>
+
+                        </table>
+
+                    </div>
+
+                {% else %}
+
+                    <div class="alert alert-info mb-0">
+                        No payment records available yet.
+                    </div>
+
+                {% endif %}
+
+                <p class="text-muted small mt-3 mb-0">
+                    Payments are recorded by authorized lender
+                    personnel. Reversed payments are not counted
+                    toward your current repayment balance.
+                </p>
+
+            </div>
+
+        </div>
+
+    {% endif %}
+
+</div>
+
+{% endblock %}

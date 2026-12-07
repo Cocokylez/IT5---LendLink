@@ -1,0 +1,355 @@
+
+{% extends "base.html" %}
+
+{% block title %}Loan Offering Details | LendLink{% endblock %}
+
+{% block content %}
+<div class="container py-4">
+
+    <a href="{{ url_for('borrower.available_offerings') }}"
+       class="btn btn-outline-secondary mb-3">
+        Back to Loan Offerings
+    </a>
+
+    <h2 class="mb-4">Loan Offering Details</h2>
+
+    <!-- LOAN OFFERING INFORMATION -->
+    <div class="card shadow-sm mb-4">
+        <div class="card-body p-4">
+
+            <span class="badge bg-success mb-3">
+                Available
+            </span>
+
+            <h3>{{ offering.name }}</h3>
+
+            <p class="text-muted">
+                Offered by {{ offering.lender.name }}
+            </p>
+
+            <hr>
+
+            <h5>Description</h5>
+
+            <p>
+                {{ offering.description or "No description available." }}
+            </p>
+
+            <hr>
+
+            <h5 class="mb-3">Loan Terms</h5>
+
+            <div class="table-responsive">
+                <table class="table table-bordered">
+                    <tbody>
+                        <tr>
+                            <th>Minimum Loan Amount</th>
+                            <td>
+                                ₱{{ "{:,.2f}".format(offering.minimum_amount) }}
+                            </td>
+                        </tr>
+
+                        <tr>
+                            <th>Maximum Loan Amount</th>
+                            <td>
+                                ₱{{ "{:,.2f}".format(offering.maximum_amount) }}
+                            </td>
+                        </tr>
+
+                        <tr>
+                            <th>Flat Monthly Interest Rate</th>
+                            <td>
+                                {{ "{:.4f}".format(offering.monthly_interest_rate) }}%
+                            </td>
+                        </tr>
+
+                        <tr>
+                            <th>Minimum Repayment Term</th>
+                            <td>
+                                {{ offering.minimum_term_months }} months
+                            </td>
+                        </tr>
+
+                        <tr>
+                            <th>Maximum Repayment Term</th>
+                            <td>
+                                {{ offering.maximum_term_months }} months
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="alert alert-info mt-3 mb-0">
+                Please review the loan terms carefully.
+                Your requested amount and repayment term
+                must be within the limits of this offering.
+                All loan applications are subject to lender approval.
+            </div>
+
+        </div>
+    </div>
+
+    <!-- LOAN APPLICATION FORM -->
+    <div class="card shadow-sm mb-4">
+        <div class="card-body p-4">
+
+            <h4 class="mb-3">Loan Application</h4>
+
+            <form method="POST"
+                  action="{{ url_for('borrower.offering_details', offering_id=offering.id) }}">
+
+                {{ form.hidden_tag() }}
+
+                <div class="mb-3">
+
+                    {{ form.requested_amount.label(class="form-label") }}
+
+                    <div class="input-group">
+                        <span class="input-group-text">₱</span>
+
+                        {{ form.requested_amount(
+                            class="form-control",
+                            min=offering.minimum_amount,
+                            max=offering.maximum_amount,
+                            step="0.01",
+                            placeholder="Enter loan amount"
+                        ) }}
+                    </div>
+
+                    <div class="form-text">
+                        Allowed amount:
+                        ₱{{ "{:,.2f}".format(offering.minimum_amount) }}
+                        -
+                        ₱{{ "{:,.2f}".format(offering.maximum_amount) }}
+                    </div>
+
+                    {% for error in form.requested_amount.errors %}
+                        <div class="text-danger">
+                            {{ error }}
+                        </div>
+                    {% endfor %}
+
+                </div>
+
+                <div class="mb-3">
+
+                    {{ form.term_months.label(class="form-label") }}
+
+                    {{ form.term_months(
+                        class="form-control",
+                        min=offering.minimum_term_months,
+                        max=offering.maximum_term_months,
+                        step="1",
+                        placeholder="Enter number of months"
+                    ) }}
+
+                    <div class="form-text">
+                        Allowed repayment term:
+                        {{ offering.minimum_term_months }}
+                        to
+                        {{ offering.maximum_term_months }}
+                        months.
+                    </div>
+
+                    {% for error in form.term_months.errors %}
+                        <div class="text-danger">
+                            {{ error }}
+                        </div>
+                    {% endfor %}
+
+                </div>
+
+                {% for error in form.csrf_token.errors %}
+                    <div class="alert alert-danger">
+                        {{ error }}
+                    </div>
+                {% endfor %}
+
+                {{ form.submit(class="btn btn-primary") }}
+
+            </form>
+
+        </div>
+    </div>
+
+    <!-- REPAYMENT PREVIEW -->
+    {% if preview and preview_token and preview_terms %}
+
+    <div class="card shadow-sm mb-4" id="repayment-preview">
+
+        <div class="card-header bg-primary text-white">
+            <h5 class="mb-0">Loan Repayment Preview</h5>
+        </div>
+
+        <div class="card-body p-4">
+
+            <p>
+                <strong>Loan Offering:</strong>
+                {{ preview_terms.offering_name }}
+            </p>
+
+            <p>
+                <strong>Lender:</strong>
+                {{ preview_terms.lender_name }}
+            </p>
+
+            <p class="text-muted">
+                Review your estimated repayment details
+                before confirming your loan application.
+            </p>
+
+            <div class="table-responsive">
+                <table class="table table-bordered">
+                    <tbody>
+
+                        <tr>
+                            <th>Requested Loan Amount</th>
+                            <td>
+                                ₱{{ "{:,.2f}".format(preview.principal) }}
+                            </td>
+                        </tr>
+
+                        <tr>
+                            <th>Flat Monthly Interest Rate</th>
+                            <td>
+                                {{ "{:.4f}".format(preview.monthly_interest_rate) }}%
+                            </td>
+                        </tr>
+
+                        <tr>
+                            <th>Repayment Term</th>
+                            <td>
+                                {{ preview.term_months }} months
+                            </td>
+                        </tr>
+
+                        <tr>
+                            <th>Total Interest</th>
+                            <td>
+                                ₱{{ "{:,.2f}".format(preview.total_interest) }}
+                            </td>
+                        </tr>
+
+                        {% if preview.term_months > 1 %}
+                        <tr>
+                            <th>Regular Monthly Installment</th>
+                            <td>
+                                ₱{{ "{:,.2f}".format(preview.regular_installment) }}
+                            </td>
+                        </tr>
+                        {% endif %}
+
+                        <tr>
+                            <th>Final Installment</th>
+                            <td>
+                                ₱{{ "{:,.2f}".format(preview.final_installment) }}
+                            </td>
+                        </tr>
+
+                        <tr class="table-primary">
+                            <th>Total Repayment</th>
+                            <td>
+                                <strong>
+                                    ₱{{ "{:,.2f}".format(preview.total_repayment) }}
+                                </strong>
+                            </td>
+                        </tr>
+
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="alert alert-info">
+                This is an estimated repayment breakdown.
+                Final loan terms and repayment dates
+                are subject to lender approval.
+            </div>
+
+            <!-- EXISTING LOAN WARNINGS -->
+            {% if warnings %}
+
+                <div class="alert alert-warning">
+
+                    <h5>Loan Warnings</h5>
+
+                    <ul class="mb-2">
+                        {% for warning in warnings %}
+                            <li>{{ warning }}</li>
+                        {% endfor %}
+                    </ul>
+
+                    <p class="mb-0">
+                        These warnings do not prevent you
+                        from submitting a new loan application.
+                        Please consider your existing obligations.
+                    </p>
+
+                </div>
+
+            {% else %}
+
+                <div class="alert alert-success">
+                    No active loan or overdue installment warnings.
+                </div>
+
+            {% endif %}
+
+            <!-- APPLICATION CONFIRMATION -->
+            <form method="POST"
+                  action="{{ url_for('borrower.confirm_application', offering_id=offering.id) }}">
+
+                <input type="hidden"
+                       name="csrf_token"
+                       value="{{ csrf_token() }}">
+
+                <input type="hidden"
+                       name="preview_token"
+                       value="{{ preview_token }}">
+
+                <div class="form-check mb-3">
+
+                    <input class="form-check-input"
+                           type="checkbox"
+                           id="confirm_terms"
+                           required>
+
+                    <label class="form-check-label"
+                           for="confirm_terms">
+
+                        I have reviewed the loan repayment
+                        preview and wish to submit my application.
+
+                    </label>
+
+                </div>
+
+                <button type="submit"
+                        class="btn btn-success">
+
+                    Confirm and Submit Application
+
+                </button>
+
+                <a href="{{ url_for('borrower.offering_details', offering_id=offering.id) }}"
+                   class="btn btn-outline-secondary">
+
+                    Cancel Preview
+
+                </a>
+
+                <p class="text-muted small mt-3 mb-0">
+                    This repayment preview expires after 15 minutes.
+                    If you change your requested amount or repayment
+                    term, generate a new preview before confirming.
+                </p>
+
+            </form>
+
+        </div>
+    </div>
+
+    {% endif %}
+
+</div>
+{% endblock %}

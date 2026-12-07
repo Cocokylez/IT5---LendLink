@@ -6,6 +6,7 @@ from app.extensions import db, migrate, login_manager, csrf
 from app.auth import auth
 from app.reports import reports as reports_blueprint
 from app.lender import lender as lender_blueprint
+from app.borrower import borrower as borrower_blueprint
 from app.services.datetime_utils import to_ph_time
 import app.models  # noqa: F401
 
@@ -49,10 +50,12 @@ def create_app(config_class=Config):
     from app.reports import routes as reports_routes  # noqa: F401
     from app.lender import routes as lender_routes  # noqa: F401
     from app.lender import offering_routes  # noqa: F401
+    from app.borrower import routes as borrower_routes  # noqa: F401
 
     app.register_blueprint(auth)
     app.register_blueprint(reports_blueprint)
     app.register_blueprint(lender_blueprint)
+    app.register_blueprint(borrower_blueprint)
     app.register_blueprint(payments_blueprint)
 
     from app.auth.commands import create_owner
