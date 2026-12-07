@@ -6,8 +6,9 @@ from sqlalchemy.orm import joinedload, selectinload
 from app.extensions import db
 from app.models import Lender, Loan, Payment, PaymentAllocation, PaymentReversal, User
 from app.payments import payments
-from app.payments.forms import RecordPaymentForm
+from app.payments.forms import RecordPaymentForm, ReversePaymentForm
 from app.services.payment_service import record_payment
+from app.services.payment_reversal_service import reverse_payment
 
 
 def owned_loan_or_404(loan_id):
@@ -145,3 +146,64 @@ def history(loan_id):
         payment_records=payment_records,
     )
 
+@payments.route(
+    "/payment/<int:payment_id>/reverse",
+    methods=["GET", "POST"],
+)
+@login_required
+def reverse(payment_id):
+    if not current_user.has_role(User.ROLE_OWNER):
+        abort(403)
+
+    payment = db.session.get(Payment, payment_id)
+
+    if payment is None:
+        abort(404)
+
+    loan = owned_loan_or_404(payment.loan_id)
+
+    if payment.reversal is not None:
+        flash("This payment has already been reversed.", "warning")
+        return redirect(
+            url_for("payments.history", loan_id=loan.id)
+        )
+
+    form = ReversePaymentForm()
+
+    if form.validate_on_submit():
+        try:
+            reverse_payment(
+                payment_id=payment.id,
+                reason=form.reason.data,
+                reversed_by_user_id=current_user.id,
+            )
+        except PermissionError:
+            abort(404)
+        except ValueError as error:
+            flash(str(error), "danger")
+            return redirect(
+                url_for("payments.history", loan_id=loan.id)
+            )
+        except SQLAlchemyError:
+            flash(
+                "The payment could not be reversed. Please try again.",
+                "danger",
+            )
+            return redirect(
+                url_for("payments.history", loan_id=loan.id)
+            )
+
+        flash("Payment reversed successfully.", "success")
+        return redirect(
+            url_for("payments.history", loan_id=loan.id)
+        )
+
+    if form.is_submitted() and form.csrf_token.errors:
+        flash("The form expired. Please try again.", "danger")
+
+    return render_template(
+        "payments/reverse.html",
+        loan=loan,
+        payment=payment,
+        form=form,
+    ), 400 if form.is_submitted() else 200

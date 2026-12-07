@@ -1,0 +1,61 @@
+
+{% extends "base.html" %}
+
+{% block title %}Reverse Payment{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <div class="row justify-content-center">
+        <div class="col-md-7">
+            <div class="card shadow-sm">
+                <div class="card-header">
+                    <h4 class="mb-0">Reverse Payment #{{ payment.id }}</h4>
+                </div>
+
+                <div class="card-body">
+                    <div class="alert alert-warning">
+                        <strong>Important:</strong>
+                        Reversing this payment will restore the allocated
+                        installment balances. The original payment record
+                        will remain in the payment history.
+                    </div>
+
+                    <p><strong>Loan:</strong> #{{ loan.id }}</p>
+                    <p><strong>Payment amount:</strong> &#8369;{{ "%.2f"|format(payment.amount) }}</p>
+                    <p><strong>Payment date:</strong> {{ payment.payment_date }}</p>
+
+                    <form method="POST">
+                        {{ form.hidden_tag() }}
+
+                        <div class="mb-3">
+                            {{ form.reason.label(class="form-label") }}
+                            {{ form.reason(class="form-control", rows="4", placeholder="Explain why this payment needs to be reversed.") }}
+
+                            {% for error in form.reason.errors %}
+                                <div class="text-danger small">{{ error }}</div>
+                            {% endfor %}
+                        </div>
+
+                        <div class="form-check mb-3">
+                            {{ form.confirmation(class="form-check-input") }}
+                            {{ form.confirmation.label(class="form-check-label") }}
+
+                            {% for error in form.confirmation.errors %}
+                                <div class="text-danger small">{{ error }}</div>
+                            {% endfor %}
+                        </div>
+
+                        <div class="d-flex gap-2">
+                            {{ form.submit(class="btn btn-danger") }}
+                            <a href="{{ url_for('payments.history', loan_id=loan.id) }}"
+                               class="btn btn-secondary">
+                                Cancel
+                            </a>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

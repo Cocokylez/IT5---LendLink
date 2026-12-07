@@ -1,6 +1,6 @@
-
 from decimal import Decimal
-
+from wtforms import BooleanField
+from wtforms.validators import DataRequired
 from flask_wtf import FlaskForm
 from wtforms import DateField, DecimalField, StringField, SubmitField, TextAreaField
 from wtforms.validators import (
@@ -58,3 +58,27 @@ class RecordPaymentForm(FlaskForm):
     def validate_payment_date(self, field):
         if field.data is not None and field.data > ph_today():
             raise ValidationError("Payment date cannot be in the future.")
+
+class ReversePaymentForm(FlaskForm):
+    reason = TextAreaField(
+        "Reason for reversal",
+        validators=[
+            DataRequired(message="A reversal reason is required."),
+            Length(
+                min=5,
+                max=1000,
+                message="Reason must be between 5 and 1000 characters.",
+            ),
+        ],
+    )
+
+    confirmation = BooleanField(
+        "I confirm that I want to reverse this payment.",
+        validators=[
+            DataRequired(
+                message="You must confirm the payment reversal."
+            )
+        ],
+    )
+
+    submit = SubmitField("Confirm Reversal")
