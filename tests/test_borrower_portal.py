@@ -1813,3 +1813,157 @@ def test_security_rejects_deactivated_offering(
 
     assert response.status_code == 302
     assert session.query(Loan).count() == before
+
+# DATABASE-LEVEL APPLICATION IDEMPOTENCY TESTS
+
+def test_security_rejects_confirmation_with_replayed_session(
+    app, session, active_loan, active_offering
+):
+    from hashlib import sha256
+
+    loan = session.get(Loan, active_loan["loan_id"])
+    borrower_id = loan.borrower_profile_id
+
+    client = app.test_client()
+    login_as(client, loan.borrower.user_id)
+
+    tokens = security_preview_tokens(
+        client, active_offering
+    )
+
+    # Preserve the session before confirmation.
+    with client.session_transaction() as flask_session:
+        original_session = dict(flask_session)
+
+    nonce = original_session["borrower_preview_nonce"]
+
+    expected_key = sha256(
+        f"{borrower_id}:{nonce}".encode("utf-8")
+    ).hexdigest()
+
+    before = session.query(Loan).count()
+
+    url = f"/borrower/offerings/{active_offering}/confirm"
+
+    first_response = client.post(
+        url,
+        data=tokens,
+        follow_redirects=True,
+    )
+
+    assert first_response.status_code == 200
+
+    assert "successfully and is pending review" in (
+        first_response.get_data(as_text=True)
+    )
+
+    assert session.query(Loan).count() == before + 1
+
+    application = session.query(Loan).filter_by(
+        application_submission_key=expected_key
+    ).one()
+
+    assert application.borrower_profile_id == borrower_id
+    assert application.status == "pending"
+
+    # Confirm that the original session nonce was removed.
+    with client.session_transaction() as flask_session:
+        assert "borrower_preview_nonce" not in flask_session
+
+    # Simulate replaying a previously valid session.
+    with client.session_transaction() as flask_session:
+        flask_session.clear()
+        flask_session.update(original_session)
+
+    second_response = client.post(
+        url,
+        data=tokens,
+        follow_redirects=True,
+    )
+
+    assert second_response.status_code == 200
+
+    assert "already been submitted" in (
+        second_response.get_data(as_text=True)
+    )
+
+    assert session.query(Loan).count() == before + 1
+
+    assert session.query(Loan).filter_by(
+        application_submission_key=expected_key
+    ).count() == 1
+
+
+def test_security_allows_new_confirmation_with_same_terms(
+    app, session, active_loan, active_offering
+):
+    loan = session.get(Loan, active_loan["loan_id"])
+
+    client = app.test_client()
+    login_as(client, loan.borrower.user_id)
+
+    before = session.query(Loan).count()
+
+    url = f"/borrower/offerings/{active_offering}/confirm"
+
+    first_tokens = security_preview_tokens(
+        client, active_offering
+    )
+
+    first_response = client.post(
+        url,
+        data=first_tokens,
+        follow_redirects=True,
+    )
+
+    assert first_response.status_code == 200
+
+    assert "successfully and is pending review" in (
+        first_response.get_data(as_text=True)
+    )
+
+    assert session.query(Loan).count() == before + 1
+
+    # Generate a new preview with identical loan terms.
+    second_tokens = security_preview_tokens(
+        client, active_offering
+    )
+
+    assert (
+        first_tokens["preview_token"]
+        != second_tokens["preview_token"]
+    )
+
+    second_response = client.post(
+        url,
+        data=second_tokens,
+        follow_redirects=True,
+    )
+
+    assert second_response.status_code == 200
+
+    assert "successfully and is pending review" in (
+        second_response.get_data(as_text=True)
+    )
+
+    assert session.query(Loan).count() == before + 2
+
+    applications = session.query(Loan).filter_by(
+        loan_offering_id=active_offering
+    ).all()
+
+    assert len(applications) == 2
+
+    first, second = applications
+
+    assert first.id != second.id
+    assert first.principal == second.principal
+    assert first.term_months == second.term_months
+
+    assert first.application_submission_key is not None
+    assert second.application_submission_key is not None
+
+    assert (
+        first.application_submission_key
+        != second.application_submission_key
+    )

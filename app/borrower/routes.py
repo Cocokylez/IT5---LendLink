@@ -32,6 +32,7 @@ from app.models import (
 
 from app.services.loan_application_service import (
     submit_loan_application,
+    DuplicateLoanApplicationError,
 )
 from app.services.loan_warning_service import (
     get_borrower_loan_warnings,
@@ -365,6 +366,7 @@ def confirm_application(offering_id):
             offering_id=offering_id,
             requested_amount=requested_amount,
             term_months=term_months,
+            submission_nonce=nonce,
         )
 
         flash(
@@ -376,6 +378,10 @@ def confirm_application(offering_id):
     except PermissionError:
         db.session.rollback()
         abort(403)
+
+    except DuplicateLoanApplicationError as exc:
+        db.session.rollback()
+        flash(str(exc), "warning")
 
     except ValueError as exc:
         db.session.rollback()
