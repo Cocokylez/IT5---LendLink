@@ -148,6 +148,15 @@
 
     </div>
 
+    {% if active_loan_count == 0 and pending_count == 0 %}
+        <div class="alert alert-info">
+            You currently have no active loans or pending applications.
+            <a href="{{ url_for('borrower.my_applications') }}"
+               class="alert-link">View your application history</a>
+            or browse available loan offerings.
+        </div>
+    {% endif %}
+
     <h4 class="mb-3">Loan Warnings</h4>
 
     {% if warnings %}

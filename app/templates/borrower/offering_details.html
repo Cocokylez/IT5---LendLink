@@ -13,6 +13,14 @@
 
     <h2 class="mb-4">Loan Offering Details</h2>
 
+    <p>
+        Already submitted an application?
+        <a href="{{ url_for('borrower.my_applications') }}">
+            View My Applications
+        </a>
+        to track its status.
+    </p>
+
     <!-- LOAN OFFERING INFORMATION -->
     <div class="card shadow-sm mb-4">
         <div class="card-body p-4">
@@ -95,6 +103,11 @@
         <div class="card-body p-4">
 
             <h4 class="mb-3">Loan Application</h4>
+            <p class="text-muted">
+                Enter an amount and a whole number of months within
+                the offering limits. Preview your repayment details
+                before submitting your application.
+            </p>
 
             <form method="POST"
                   action="{{ url_for('borrower.offering_details', offering_id=offering.id) }}">
@@ -109,7 +122,7 @@
                         <span class="input-group-text">₱</span>
 
                         {{ form.requested_amount(
-                            class="form-control",
+                            class="form-control" + (" is-invalid" if form.requested_amount.errors else ""),
                             min=offering.minimum_amount,
                             max=offering.maximum_amount,
                             step="0.01",
@@ -125,7 +138,7 @@
                     </div>
 
                     {% for error in form.requested_amount.errors %}
-                        <div class="text-danger">
+                        <div class="text-danger small mt-1" role="alert">
                             {{ error }}
                         </div>
                     {% endfor %}
@@ -137,7 +150,7 @@
                     {{ form.term_months.label(class="form-label") }}
 
                     {{ form.term_months(
-                        class="form-control",
+                        class="form-control" + (" is-invalid" if form.term_months.errors else ""),
                         min=offering.minimum_term_months,
                         max=offering.maximum_term_months,
                         step="1",
@@ -153,7 +166,7 @@
                     </div>
 
                     {% for error in form.term_months.errors %}
-                        <div class="text-danger">
+                        <div class="text-danger small mt-1" role="alert">
                             {{ error }}
                         </div>
                     {% endfor %}
