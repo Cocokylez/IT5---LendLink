@@ -24,6 +24,33 @@
             <div class="navbar-nav ms-auto align-items-lg-center gap-lg-2">
                 {% if current_user.is_authenticated %}
 
+                    {% if current_user.has_role('borrower') %}
+                        <a
+                            class="nav-link text-white"
+                            href="{{ url_for('borrower.dashboard') }}"
+                        >
+                            Dashboard
+                        </a>
+                        <a
+                            class="nav-link text-white"
+                            href="{{ url_for('borrower.available_lenders') }}"
+                        >
+                            Lenders
+                        </a>
+                        <a
+                            class="nav-link text-white"
+                            href="{{ url_for('borrower.available_offerings') }}"
+                        >
+                            Loan Offerings
+                        </a>
+                        <a
+                            class="nav-link text-white"
+                            href="{{ url_for('borrower.my_applications') }}"
+                        >
+                            My Applications
+                        </a>
+                    {% endif %}
+
                     {% if current_user.has_role('owner') %}
                         <a
                             class="nav-link text-white"
