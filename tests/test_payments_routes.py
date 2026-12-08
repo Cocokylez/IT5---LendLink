@@ -12,6 +12,7 @@ from app.models import (
     Installment,
     Payment,
     PaymentAllocation,
+    PaymentReversal,
     User,
 )
 from app.services.datetime_utils import ph_today
@@ -474,3 +475,261 @@ def test_payment_history_displays_reversal_timestamp(
     assert response.status_code == 200
     assert "REVERSAL-001" in response.text
     assert "Dec 07, 2026 01:45:00 AM (PHT)" in response.text
+
+
+def test_owner_can_open_reverse_payment_form(
+    app, active_loan, session
+):
+    loan_id = active_loan["loan_id"]
+    owner_id = active_loan["owner_user_id"]
+
+    payment = record_payment(
+        loan_id=loan_id,
+        amount="400.00",
+        payment_date=ph_today(),
+        recorded_by_user_id=owner_id,
+        reference_number="ROUTE-REV-001",
+    )
+
+    client = signed_in(app, owner_id)
+
+    response = client.get(
+        f"/payments/payment/{payment.id}/reverse"
+    )
+
+    assert response.status_code == 200
+    assert b"Reason for reversal" in response.data
+    assert b"I confirm that I want to reverse this payment." in response.data
+    assert session.query(PaymentReversal).count() == 0
+
+
+def test_owner_can_reverse_payment_through_route(
+    app, active_loan, session
+):
+    loan_id = active_loan["loan_id"]
+    owner_id = active_loan["owner_user_id"]
+
+    payment = record_payment(
+        loan_id=loan_id,
+        amount="400.00",
+        payment_date=ph_today(),
+        recorded_by_user_id=owner_id,
+        reference_number="ROUTE-REV-002",
+    )
+
+    payment_id = payment.id
+    installment_id = active_loan["installment_ids"][0]
+
+    client = signed_in(app, owner_id)
+    path = f"/payments/payment/{payment_id}/reverse"
+    token = form_token(client, path)
+
+    response = client.post(
+        path,
+        data={
+            "csrf_token": token,
+            "reason": "Incorrect payment entry.",
+            "confirmation": "y",
+            "submit": "Confirm Reversal",
+        },
+    )
+
+    assert response.status_code == 302
+    assert response.headers["Location"].endswith(
+        f"/payments/loan/{loan_id}/history"
+    )
+
+    session.expire_all()
+
+    original_payment = session.get(Payment, payment_id)
+    installment = session.get(Installment, installment_id)
+
+    assert original_payment is not None
+    assert session.query(PaymentAllocation).filter_by(
+        payment_id=payment_id
+    ).count() > 0
+
+    assert original_payment.reversal is not None
+    assert original_payment.reversal.reason == "Incorrect payment entry."
+    assert installment.amount_paid == Decimal("0.00")
+
+
+def test_reverse_payment_requires_reason(
+    app, active_loan, session
+):
+    owner_id = active_loan["owner_user_id"]
+
+    payment = record_payment(
+        loan_id=active_loan["loan_id"],
+        amount="400.00",
+        payment_date=ph_today(),
+        recorded_by_user_id=owner_id,
+    )
+
+    client = signed_in(app, owner_id)
+    path = f"/payments/payment/{payment.id}/reverse"
+    token = form_token(client, path)
+
+    response = client.post(
+        path,
+        data={
+            "csrf_token": token,
+            "reason": "",
+            "confirmation": "y",
+        },
+    )
+
+    assert response.status_code == 400
+    assert session.query(PaymentReversal).count() == 0
+
+
+def test_reverse_payment_requires_confirmation(
+    app, active_loan, session
+):
+    owner_id = active_loan["owner_user_id"]
+
+    payment = record_payment(
+        loan_id=active_loan["loan_id"],
+        amount="400.00",
+        payment_date=ph_today(),
+        recorded_by_user_id=owner_id,
+    )
+
+    client = signed_in(app, owner_id)
+    path = f"/payments/payment/{payment.id}/reverse"
+    token = form_token(client, path)
+
+    response = client.post(
+        path,
+        data={
+            "csrf_token": token,
+            "reason": "Incorrect payment entry.",
+        },
+    )
+
+    assert response.status_code == 400
+    assert session.query(PaymentReversal).count() == 0
+
+
+def test_reverse_payment_requires_csrf_token(
+    app, active_loan, session
+):
+    owner_id = active_loan["owner_user_id"]
+
+    payment = record_payment(
+        loan_id=active_loan["loan_id"],
+        amount="400.00",
+        payment_date=ph_today(),
+        recorded_by_user_id=owner_id,
+    )
+
+    client = signed_in(app, owner_id)
+
+    response = client.post(
+        f"/payments/payment/{payment.id}/reverse",
+        data={
+            "reason": "Incorrect payment entry.",
+            "confirmation": "y",
+        },
+    )
+
+    assert response.status_code == 400
+    assert session.query(PaymentReversal).count() == 0
+
+
+def test_anonymous_cannot_reverse_payment(
+    app, active_loan, session
+):
+    owner_id = active_loan["owner_user_id"]
+
+    payment = record_payment(
+        loan_id=active_loan["loan_id"],
+        amount="400.00",
+        payment_date=ph_today(),
+        recorded_by_user_id=owner_id,
+    )
+
+    response = app.test_client().get(
+        f"/payments/payment/{payment.id}/reverse"
+    )
+
+    assert response.status_code == 302
+    assert session.query(PaymentReversal).count() == 0
+
+
+def test_borrower_cannot_reverse_payment(
+    app, active_loan, session
+):
+    owner_id = active_loan["owner_user_id"]
+
+    payment = record_payment(
+        loan_id=active_loan["loan_id"],
+        amount="400.00",
+        payment_date=ph_today(),
+        recorded_by_user_id=owner_id,
+    )
+
+    borrower = session.query(User).filter_by(
+        email="borrower@example.com"
+    ).one()
+
+    client = signed_in(app, borrower.id)
+
+    response = client.get(
+        f"/payments/payment/{payment.id}/reverse"
+    )
+
+    assert response.status_code == 403
+    assert session.query(PaymentReversal).count() == 0
+
+
+def test_other_owner_cannot_reverse_payment(
+    app, active_loan, other_owners_loan, session
+):
+    owner_id = active_loan["owner_user_id"]
+    other_owner_id = other_owners_loan["owner_user_id"]
+
+    payment = record_payment(
+        loan_id=active_loan["loan_id"],
+        amount="400.00",
+        payment_date=ph_today(),
+        recorded_by_user_id=owner_id,
+    )
+
+    client = signed_in(app, other_owner_id)
+
+    response = client.get(
+        f"/payments/payment/{payment.id}/reverse"
+    )
+
+    assert response.status_code == 404
+    assert session.query(PaymentReversal).count() == 0
+
+
+def test_already_reversed_payment_cannot_be_reversed_again(
+    app, active_loan, session
+):
+    owner_id = active_loan["owner_user_id"]
+
+    payment = record_payment(
+        loan_id=active_loan["loan_id"],
+        amount="400.00",
+        payment_date=ph_today(),
+        recorded_by_user_id=owner_id,
+    )
+
+    reverse_payment(
+        payment_id=payment.id,
+        reason="Original reversal.",
+        reversed_by_user_id=owner_id,
+        as_of=ph_today(),
+    )
+
+    client = signed_in(app, owner_id)
+
+    response = client.get(
+        f"/payments/payment/{payment.id}/reverse"
+    )
+
+    assert response.status_code == 302
+    assert session.query(PaymentReversal).count() == 1
