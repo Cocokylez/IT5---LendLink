@@ -18,10 +18,18 @@ def find_user_by_email(email):
     ).scalar_one_or_none()
 
 
+def role_dashboard_endpoint(user):
+    """Return the landing page endpoint for the given user's role."""
+    if user.has_role(User.ROLE_OWNER):
+        return "lender.dashboard"
+
+    return "borrower.dashboard"
+
+
 @auth.route("/login", methods=["GET", "POST"])
 def login():
     if current_user.is_authenticated:
-        return redirect(url_for("index"))
+        return redirect(url_for(role_dashboard_endpoint(current_user)))
 
     form = LoginForm()
 
@@ -38,7 +46,11 @@ def login():
 
         login_user(user)
         flash("You have logged in successfully.", "success")
-        return redirect(url_for("index"))
+
+        # Deliberately ignore any ?next= parameter: redirecting to a
+        # user-supplied URL is an open-redirect risk, so the destination
+        # is decided only by the authenticated user's role.
+        return redirect(url_for(role_dashboard_endpoint(user)))
 
     return render_template("auth/login.html", form=form)
 
@@ -46,7 +58,7 @@ def login():
 @auth.route("/register", methods=["GET", "POST"])
 def register():
     if current_user.is_authenticated:
-        return redirect(url_for("index"))
+        return redirect(url_for(role_dashboard_endpoint(current_user)))
 
     form = RegistrationForm()
 
