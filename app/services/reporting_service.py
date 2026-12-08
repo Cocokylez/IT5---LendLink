@@ -59,7 +59,10 @@ def get_lender_report(
     payment_query = (
         select(func.coalesce(func.sum(Payment.amount), 0))
         .join(Loan, Payment.loan_id == Loan.id)
-        .where(Loan.lender_id == lender_id)
+        .where(
+            Loan.lender_id == lender_id,
+            ~Payment.reversal.has(),
+        )
     )
 
     if start_date:
