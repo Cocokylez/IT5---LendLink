@@ -1,4 +1,3 @@
-
 from datetime import date
 from decimal import Decimal
 
@@ -48,10 +47,12 @@ def reverse_payment(
         if payment_info is None:
             raise ValueError("Payment not found.")
 
+        # Refresh previously loaded ORM objects when acquiring locks.
         loan = db.session.execute(
             select(Loan)
             .where(Loan.id == payment_info)
             .with_for_update()
+            .execution_options(populate_existing=True)
         ).scalar_one_or_none()
 
         if loan is None:
@@ -61,6 +62,7 @@ def reverse_payment(
             select(Payment)
             .where(Payment.id == payment_id)
             .with_for_update()
+            .execution_options(populate_existing=True)
         ).scalar_one_or_none()
 
         if payment is None:
@@ -68,9 +70,12 @@ def reverse_payment(
 
         require_lender_access(reversed_by_user_id, loan.lender_id)
 
+        # Use a locking read to detect reversals committed after the
+        # current transaction's initial consistent-read snapshot.
         existing_reversal = db.session.execute(
             select(PaymentReversal.id)
             .where(PaymentReversal.payment_id == payment.id)
+            .with_for_update()
         ).scalar_one_or_none()
 
         if existing_reversal is not None:
@@ -81,6 +86,7 @@ def reverse_payment(
             .where(PaymentAllocation.payment_id == payment.id)
             .order_by(PaymentAllocation.installment_id)
             .with_for_update()
+            .execution_options(populate_existing=True)
         ).scalars().all()
 
         if not allocations:
@@ -100,6 +106,8 @@ def reverse_payment(
             item.installment_id for item in allocations
         })
 
+        # Refresh installment balances to prevent stale ORM objects
+        # from overwriting payments committed by another transaction.
         installments = db.session.execute(
             select(Installment)
             .where(
@@ -108,6 +116,7 @@ def reverse_payment(
             )
             .order_by(Installment.id)
             .with_for_update()
+            .execution_options(populate_existing=True)
         ).scalars().all()
 
         installment_map = {
