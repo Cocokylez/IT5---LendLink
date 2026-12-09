@@ -4,22 +4,27 @@ from decimal import Decimal
 from sqlalchemy import func, select
 
 from app.extensions import db
-from app.models import Installment, Loan, Payment
+from app.models import Disbursement, Installment, Loan, Payment
+from app.services.datetime_utils import ph_today
 
 
 def get_lender_report(
     lender_id: int,
     start_date: date | None = None,
     end_date: date | None = None,
+    as_of: date | None = None,
 ) -> dict:
     """
-    Return reporting totals for one lender.
+    Return financial reporting totals for one lender.
 
-    Optional dates filter payment collections only.
+    Collection date filters apply only to recorded collections.
+    Disbursement and repayment totals include completed loans.
     """
 
     if start_date and end_date and start_date > end_date:
         raise ValueError("Start date cannot be after end date.")
+
+    as_of = as_of or ph_today()
 
     loan_query = select(func.count(Loan.id)).where(
         Loan.lender_id == lender_id
@@ -38,6 +43,21 @@ def get_lender_report(
     pending_query = select(func.count(Loan.id)).where(
         Loan.lender_id == lender_id,
         Loan.status == "pending",
+    )
+
+    principal_disbursed_query = (
+        select(func.coalesce(func.sum(Disbursement.amount), 0))
+        .join(Loan, Disbursement.loan_id == Loan.id)
+        .where(Loan.lender_id == lender_id)
+    )
+
+    repayment_receivable_query = (
+        select(func.coalesce(func.sum(Installment.amount_due), 0))
+        .join(Loan, Installment.loan_id == Loan.id)
+        .where(
+            Loan.lender_id == lender_id,
+            Loan.disbursement.has(),
+        )
     )
 
     outstanding_query = (
@@ -65,6 +85,25 @@ def get_lender_report(
         )
     )
 
+    overdue_summary_query = (
+        select(
+            func.count(Installment.id),
+            func.coalesce(
+                func.sum(
+                    Installment.amount_due - Installment.amount_paid
+                ),
+                0,
+            ),
+        )
+        .join(Loan, Installment.loan_id == Loan.id)
+        .where(
+            Loan.lender_id == lender_id,
+            Loan.status == "active",
+            Installment.due_date < as_of,
+            Installment.amount_due > Installment.amount_paid,
+        )
+    )
+
     if start_date:
         payment_query = payment_query.where(
             Payment.payment_date >= start_date
@@ -80,16 +119,37 @@ def get_lender_report(
     completed_loans = db.session.scalar(completed_query) or 0
     pending_applications = db.session.scalar(pending_query) or 0
 
-    outstanding_balance = db.session.scalar(outstanding_query) or Decimal("0")
-    total_collections = db.session.scalar(payment_query) or Decimal("0")
+    principal_disbursed = (
+        db.session.scalar(principal_disbursed_query) or Decimal("0")
+    )
+
+    repayment_receivable = (
+        db.session.scalar(repayment_receivable_query) or Decimal("0")
+    )
+
+    outstanding_balance = (
+        db.session.scalar(outstanding_query) or Decimal("0")
+    )
+
+    total_collections = (
+        db.session.scalar(payment_query) or Decimal("0")
+    )
+
+    overdue_count, overdue_balance = db.session.execute(
+        overdue_summary_query
+    ).one()
 
     return {
         "total_loans": total_loans,
         "active_loans": active_loans,
         "completed_loans": completed_loans,
         "pending_applications": pending_applications,
+        "total_principal_disbursed": Decimal(str(principal_disbursed)),
+        "total_repayment_receivable": Decimal(str(repayment_receivable)),
         "outstanding_balance": Decimal(str(outstanding_balance)),
         "total_collections": Decimal(str(total_collections)),
+        "overdue_installment_count": overdue_count,
+        "total_overdue_balance": Decimal(str(overdue_balance)),
     }
 
 
@@ -103,7 +163,7 @@ def get_overdue_installments(
     This function is read-only and does not update installment statuses.
     """
 
-    as_of = as_of or date.today()
+    as_of = as_of or ph_today()
 
     installments = db.session.execute(
         select(Installment)

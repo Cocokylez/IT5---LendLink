@@ -1,4 +1,4 @@
-﻿from datetime import date
+from datetime import date
 from decimal import Decimal
 import re
 
@@ -64,23 +64,15 @@ def test_report_date_filter_excludes_reversed_payments(
 ):
     loan = session.get(Loan, active_loan["loan_id"])
 
-    make_payment(
-        active_loan, "100.00", date(2026, 1, 9)
-    )
-    make_payment(
-        active_loan, "200.00", date(2026, 1, 10)
-    )
+    make_payment(active_loan, "100.00", date(2026, 1, 9))
+    make_payment(active_loan, "200.00", date(2026, 1, 10))
 
     reversed_payment = make_payment(
         active_loan, "300.00", date(2026, 1, 12)
     )
 
-    make_payment(
-        active_loan, "400.00", date(2026, 1, 15)
-    )
-    make_payment(
-        active_loan, "500.00", date(2026, 1, 16)
-    )
+    make_payment(active_loan, "400.00", date(2026, 1, 15))
+    make_payment(active_loan, "500.00", date(2026, 1, 16))
 
     make_reversal(active_loan, reversed_payment)
 
@@ -219,6 +211,6 @@ def test_reports_dashboard_displays_net_collections(
     )
 
     assert re.search(
-        r"Outstanding Balance</h6>\s*<h3>&#8369;2,600\.00</h3>",
+        r"Total Outstanding Repayment Balance</h6>\s*<h3>&#8369;2,600\.00</h3>",
         html,
     )

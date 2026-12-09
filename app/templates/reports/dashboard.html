@@ -8,7 +8,7 @@
     <div class="mb-4">
         <h2>Reporting Dashboard</h2>
         <p class="text-muted">
-            Monitor your lender's loans, collections, and balances.
+            Monitor your lender's loans, disbursements, collections, and balances.
         </p>
     </div>
 
@@ -97,7 +97,8 @@
             </div>
         </div>
 
-        <!-- Reporting Metrics -->
+        <!-- Loan Counts -->
+        <h5 class="mb-3">Loan Overview</h5>
         <div class="row g-3">
 
             <div class="col-md-4">
@@ -136,11 +137,44 @@
                 </div>
             </div>
 
+        </div>
+
+        <!-- Financial Overview -->
+        <h5 class="mt-4 mb-3">Financial Overview</h5>
+        <div class="row g-3">
+
             <div class="col-md-4">
                 <div class="card shadow-sm h-100">
                     <div class="card-body">
-                        <h6 class="text-muted">Outstanding Balance</h6>
+                        <h6 class="text-muted">Total Principal Disbursed</h6>
+                        <h3>&#8369;{{ "{:,.2f}".format(report.total_principal_disbursed) }}</h3>
+                        <small class="text-muted">
+                            Actual recorded disbursements.
+                        </small>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-4">
+                <div class="card shadow-sm h-100">
+                    <div class="card-body">
+                        <h6 class="text-muted">Total Repayment Receivable</h6>
+                        <h3>&#8369;{{ "{:,.2f}".format(report.total_repayment_receivable) }}</h3>
+                        <small class="text-muted">
+                            Scheduled installments for disbursed loans.
+                        </small>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-4">
+                <div class="card shadow-sm h-100">
+                    <div class="card-body">
+                        <h6 class="text-muted">Total Outstanding Repayment Balance</h6>
                         <h3>&#8369;{{ "{:,.2f}".format(report.outstanding_balance) }}</h3>
+                        <small class="text-muted">
+                            Remaining installments for active loans.
+                        </small>
                     </div>
                 </div>
             </div>
@@ -150,6 +184,33 @@
                     <div class="card-body">
                         <h6 class="text-muted">Total Collections</h6>
                         <h3>&#8369;{{ "{:,.2f}".format(report.total_collections) }}</h3>
+                        <small class="text-muted">
+                            Excludes reversed payments.
+                        </small>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-4">
+                <div class="card shadow-sm h-100">
+                    <div class="card-body">
+                        <h6 class="text-muted">Overdue Installments</h6>
+                        <h3>{{ report.overdue_installment_count }}</h3>
+                        <small class="text-muted">
+                            Unpaid or partially paid installments past due.
+                        </small>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-4">
+                <div class="card shadow-sm h-100">
+                    <div class="card-body">
+                        <h6 class="text-muted">Total Overdue Balance</h6>
+                        <h3>&#8369;{{ "{:,.2f}".format(report.total_overdue_balance) }}</h3>
+                        <small class="text-muted">
+                            Remaining balance of overdue installments.
+                        </small>
                     </div>
                 </div>
             </div>
@@ -161,7 +222,7 @@
             <div class="card-body">
                 <h5 class="card-title">Overdue Installments</h5>
                 <p class="text-muted">
-                    Unpaid installments past their due dates.
+                    Unpaid or partially paid installments past their due dates.
                 </p>
 
                 {% if overdue_installments %}
@@ -212,12 +273,13 @@
             <div class="card-body">
                 <h5>Report Summary</h5>
                 <p class="mb-0 text-muted">
-                    This dashboard displays loan counts, outstanding
-                    balances, recorded collections, and overdue
-                    installments for your lender.
+                    This dashboard displays loan counts, actual disbursements,
+                    scheduled repayment receivables, outstanding balances,
+                    collections, and overdue installments for your lender.
                 </p>
                 <small class="text-muted">
                     Date filters apply to recorded collections only.
+                    Other financial totals cover all applicable loan records.
                 </small>
             </div>
         </div>

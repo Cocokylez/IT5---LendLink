@@ -180,11 +180,15 @@ def test_reports_dashboard_passes_collection_date_filters(
     captured = {}
 
     def fake_get_lender_report(
-        lender_id, start_date=None, end_date=None
+        lender_id,
+        start_date=None,
+        end_date=None,
+        as_of=None,
     ):
         captured["lender_id"] = lender_id
         captured["start_date"] = start_date
         captured["end_date"] = end_date
+        captured["as_of"] = as_of
 
         return {
             "total_loans": 0,
@@ -193,11 +197,20 @@ def test_reports_dashboard_passes_collection_date_filters(
             "pending_applications": 0,
             "outstanding_balance": 0,
             "total_collections": 0,
+            "total_principal_disbursed": 0,
+            "total_repayment_receivable": 0,
+            "overdue_installment_count": 0,
+            "total_overdue_balance": 0,
         }
 
     monkeypatch.setattr(
         "app.reports.routes.get_lender_report",
         fake_get_lender_report,
+    )
+
+    monkeypatch.setattr(
+        "app.reports.routes.ph_today",
+        lambda: date(2026, 12, 9),
     )
 
     client = app.test_client()
@@ -213,3 +226,4 @@ def test_reports_dashboard_passes_collection_date_filters(
     assert captured["lender_id"] == lender.id
     assert captured["start_date"] == date(2026, 2, 1)
     assert captured["end_date"] == date(2026, 2, 28)
+    assert captured["as_of"] == date(2026, 12, 9)

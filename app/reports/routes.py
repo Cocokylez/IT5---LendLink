@@ -8,6 +8,7 @@ from app.extensions import db
 from app.models import Lender, User
 from app.reports import reports
 from app.services.authorization_service import require_lender_access
+from app.services.datetime_utils import ph_today
 from app.services.reporting_service import (
     get_lender_report,
     get_overdue_installments,
@@ -75,17 +76,21 @@ def dashboard():
     except PermissionError:
         abort(403)
 
+    reporting_date = ph_today()
+
     try:
         report = get_lender_report(
             selected_lender.id,
             start_date=start_date,
             end_date=end_date,
+            as_of=reporting_date,
         )
     except ValueError:
         abort(400)
 
     overdue_installments = get_overdue_installments(
-        selected_lender.id
+        selected_lender.id,
+        as_of=reporting_date,
     )
 
     return render_template(
