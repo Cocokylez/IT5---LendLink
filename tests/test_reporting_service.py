@@ -1,7 +1,14 @@
-from datetime import date
+from datetime import date, datetime, timezone
 from decimal import Decimal
 
-from app.models import User, Lender, Loan, Payment, Installment
+from app.models import (
+    User,
+    Lender,
+    Loan,
+    Payment,
+    Installment,
+    Disbursement,
+)
 from app.services.reporting_service import (
     get_lender_report,
     get_overdue_installments,
@@ -57,8 +64,113 @@ def test_lender_report_empty_results(session):
     assert report["active_loans"] == 0
     assert report["completed_loans"] == 0
     assert report["pending_applications"] == 0
+    assert report["total_principal_disbursed"] == Decimal("0")
+    assert report["total_repayment_receivable"] == Decimal("0")
     assert report["outstanding_balance"] == Decimal("0")
     assert report["total_collections"] == Decimal("0")
+    assert report["overdue_installment_count"] == 0
+    assert report["total_overdue_balance"] == Decimal("0")
+
+
+def test_lender_report_financial_totals_include_completed_disbursed_loans(
+    session, active_loan
+):
+    active = session.get(Loan, active_loan["loan_id"])
+
+    completed = Loan(
+        borrower_profile_id=active.borrower_profile_id,
+        lender_id=active.lender_id,
+        principal=Decimal("2000.00"),
+        monthly_interest_rate=Decimal("10.0000"),
+        term_months=1,
+        status="completed",
+    )
+    approved = Loan(
+        borrower_profile_id=active.borrower_profile_id,
+        lender_id=active.lender_id,
+        principal=Decimal("4000.00"),
+        monthly_interest_rate=Decimal("0"),
+        term_months=1,
+        status="approved",
+    )
+
+    session.add_all([completed, approved])
+    session.flush()
+
+    session.add_all([
+        Disbursement(
+            loan_id=active.id,
+            amount=Decimal("3000.00"),
+            disbursed_at=datetime(
+                2026, 1, 5, tzinfo=timezone.utc
+            ),
+            recorded_by_user_id=active_loan["owner_user_id"],
+        ),
+        Disbursement(
+            loan_id=completed.id,
+            amount=Decimal("2000.00"),
+            disbursed_at=datetime(
+                2026, 1, 6, tzinfo=timezone.utc
+            ),
+            recorded_by_user_id=active_loan["owner_user_id"],
+        ),
+    ])
+
+    session.add(
+        Installment(
+            loan_id=completed.id,
+            installment_number=1,
+            due_date=date(2026, 2, 15),
+            amount_due=Decimal("2200.00"),
+            amount_paid=Decimal("2200.00"),
+            status="paid",
+        )
+    )
+    session.commit()
+
+    report = get_lender_report(
+        active.lender_id,
+        start_date=date(2026, 2, 1),
+        end_date=date(2026, 2, 28),
+    )
+
+    assert report["total_principal_disbursed"] == Decimal("5000.00")
+    assert report["total_repayment_receivable"] == Decimal("5200.00")
+    assert report["outstanding_balance"] == Decimal("3000.00")
+    assert report["active_loans"] == 1
+    assert report["completed_loans"] == 1
+
+    # The approved but undisbursed loan is excluded from both totals.
+    assert report["total_principal_disbursed"] != Decimal("9000.00")
+    assert report["total_repayment_receivable"] != Decimal("9200.00")
+
+
+def test_lender_report_overdue_summary_uses_remaining_balance(
+    session, active_loan
+):
+    loan = session.get(Loan, active_loan["loan_id"])
+
+    first = session.get(
+        Installment,
+        active_loan["installment_ids"][0],
+    )
+    second = session.get(
+        Installment,
+        active_loan["installment_ids"][1],
+    )
+
+    first.amount_paid = Decimal("250.00")
+    second.amount_paid = Decimal("0.00")
+    session.commit()
+
+    report = get_lender_report(
+        loan.lender_id,
+        as_of=date(2026, 2, 15),
+    )
+
+    # January is overdue; February is due today and is not overdue.
+    assert report["overdue_installment_count"] == 1
+    assert report["total_overdue_balance"] == Decimal("750.00")
 
 
 def test_lender_report_excludes_other_lenders(session, active_loan):
