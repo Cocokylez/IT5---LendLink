@@ -24,14 +24,6 @@
     </div>
 </div>
 
-{% if lender.status != "approved" %}
-<div class="alert alert-warning">
-    Your lender profile is not yet approved.
-    You can manage loan offerings, but borrowers cannot view
-    or apply for them until your lender profile is approved.
-</div>
-{% endif %}
-
 {% if offerings %}
 
 <div class="card shadow-sm">

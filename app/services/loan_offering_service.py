@@ -299,7 +299,7 @@ def get_available_loan_offerings(
         .join(Lender, LoanOffering.lender_id == Lender.id)
         .where(
             LoanOffering.is_active.is_(True),
-            Lender.status == "approved",
+            Lender.status == Lender.STATUS_APPROVED,
         )
     )
 
@@ -332,7 +332,7 @@ def validate_loan_application(
         .where(
             LoanOffering.id == offering_id,
             LoanOffering.is_active.is_(True),
-            Lender.status == "approved",
+            Lender.status == Lender.STATUS_APPROVED,
         )
         .with_for_update()
         .execution_options(populate_existing=True)

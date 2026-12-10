@@ -60,7 +60,7 @@ def test_reports_dashboard_blocks_borrower(app, session):
     assert response.status_code == 403
 
 
-def test_reports_dashboard_shows_empty_state_for_owner(app, session):
+def test_reports_dashboard_requires_an_approved_lender(app, session):
     register_reports_blueprint(app)
 
     owner = create_owner(session, "owner-empty@example.com")
@@ -70,8 +70,7 @@ def test_reports_dashboard_shows_empty_state_for_owner(app, session):
 
     response = client.get("/reports/")
 
-    assert response.status_code == 200
-    assert b"You don't have any lender accounts yet." in response.data
+    assert response.status_code == 403
 
 
 def test_reports_dashboard_shows_only_owners_lender(app, session):
@@ -184,7 +183,10 @@ def test_reports_dashboard_passes_collection_date_filters(
         start_date=None,
         end_date=None,
         as_of=None,
+        *,
+        actor_user_id,
     ):
+        captured["actor_user_id"] = actor_user_id
         captured["lender_id"] = lender_id
         captured["start_date"] = start_date
         captured["end_date"] = end_date
@@ -223,6 +225,7 @@ def test_reports_dashboard_passes_collection_date_filters(
     )
 
     assert response.status_code == 200
+    assert captured["actor_user_id"] == owner.id
     assert captured["lender_id"] == lender.id
     assert captured["start_date"] == date(2026, 2, 1)
     assert captured["end_date"] == date(2026, 2, 28)

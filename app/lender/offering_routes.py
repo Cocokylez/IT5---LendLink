@@ -7,6 +7,7 @@ from app.extensions import db
 from app.lender import lender
 from app.lender.forms import LoanOfferingForm, LoanOfferingStatusForm
 from app.models import Lender, LoanOffering, User
+from app.services.authorization_service import approved_lender_scope
 from app.services.loan_offering_service import (
     create_loan_offering,
     update_loan_offering,
@@ -16,7 +17,7 @@ from app.services.loan_offering_service import (
 
 def require_owner():
     """Restrict loan offering management to lender owners."""
-    if not current_user.has_role(User.ROLE_OWNER):
+    if not current_user.is_active or not current_user.has_role(User.ROLE_OWNER):
         abort(403)
 
 
@@ -25,7 +26,7 @@ def owned_lender_or_404(lender_id):
     return db.first_or_404(
         db.select(Lender).where(
             Lender.id == lender_id,
-            Lender.owner_user_id == current_user.id,
+            *approved_lender_scope(current_user.id),
         )
     )
 
@@ -37,7 +38,7 @@ def owned_offering_or_404(offering_id):
         .join(LoanOffering.lender)
         .where(
             LoanOffering.id == offering_id,
-            Lender.owner_user_id == current_user.id,
+            *approved_lender_scope(current_user.id),
         )
     )
 

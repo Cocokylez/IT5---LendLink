@@ -4,7 +4,7 @@
 {% block title %}Lender dashboard | LendLink{% endblock %}
 
 {% block content %}
-<h1 class="h2 mb-4">Lender dashboard</h1>
+<h1 class="h2 mb-4">{{ 'Lender dashboard' if has_approved_lender else 'Registration status' }}</h1>
 
 {% for lender in lenders %}
     <section class="card shadow-sm mb-3">
@@ -13,6 +13,13 @@
             <p><strong>Status:</strong> {{ lender.status | title }}</p>
             <p>{{ lender.description or "No description provided." }}</p>
 
+            {% if lender.status == 'rejected' %}
+                <p><strong>Rejection reason:</strong> {{ lender.rejection_reason }}</p>
+            {% elif lender.status == 'pending' %}
+                <p>Your registration is awaiting administrator review.</p>
+            {% endif %}
+
+            {% if lender.status == 'approved' %}
             <div class="d-flex flex-wrap gap-2">
                 <a
                     class="btn btn-outline-primary"
@@ -35,6 +42,7 @@
                     View applications
                 </a>
             </div>
+            {% endif %}
         </div>
     </section>
 {% else %}

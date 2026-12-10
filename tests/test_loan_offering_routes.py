@@ -643,7 +643,7 @@ def test_status_change_does_not_allow_get(
     assert response.status_code == 405
 
 
-def test_pending_lender_can_manage_offerings(
+def test_pending_lender_cannot_manage_offerings(
     app, session, active_loan, offering
 ):
     lender = session.get(Lender, offering.lender_id)
@@ -658,9 +658,7 @@ def test_pending_lender_can_manage_offerings(
         f"/owner/lenders/{lender.id}/offerings"
     )
 
-    assert response.status_code == 200
-    assert "Personal Loan" in response.text
-    assert "not yet approved" in response.text
+    assert response.status_code == 404
     assert get_available_loan_offerings() == []
 
 

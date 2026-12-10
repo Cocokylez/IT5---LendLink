@@ -4,7 +4,7 @@ from datetime import date
 from sqlalchemy import select
 
 from app.extensions import db
-from app.models import Installment, Loan
+from app.models import Installment, Lender, Loan
 from app.services.datetime_utils import ph_today
 from app.services.installment_status import determine_installment_status
 
@@ -24,7 +24,11 @@ def update_overdue_statuses(as_of: date | None = None) -> int:
         installments = db.session.execute(
             select(Installment)
             .join(Loan, Installment.loan_id == Loan.id)
-            .where(Loan.status == "active")
+            .join(Loan.lender)
+            .where(
+                Loan.status == "active",
+                Lender.status == Lender.STATUS_APPROVED,
+            )
             .order_by(Installment.due_date, Installment.id)
             .with_for_update()
             .execution_options(populate_existing=True)

@@ -6,7 +6,7 @@ import pytest
 
 from app import create_app
 from app.extensions import db
-from app.models import BorrowerProfile, User
+from app.models import BorrowerProfile, Lender, User
 
 
 class NavTestConfig:
@@ -54,7 +54,9 @@ def make_owner(app, email="owner@example.com"):
     with app.app_context():
         user = User(email=email, role=User.ROLE_OWNER)
         user.set_password("test-password")
-        db.session.add(user)
+        db.session.add(Lender(
+            name="Approved lender", owner=user, status=Lender.STATUS_APPROVED
+        ))
         db.session.commit()
         return user.get_id()
 
