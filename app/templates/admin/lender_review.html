@@ -1,0 +1,222 @@
+
+{% extends "base.html" %}
+
+{% block title %}Review lender | LendLink{% endblock %}
+
+{% block content %}
+<div class="container py-4">
+
+    <div class="mb-4">
+        <a href="{{ url_for('admin.dashboard') }}"
+           class="btn btn-outline-secondary btn-sm mb-3">
+            Back to administrator dashboard
+        </a>
+
+        <h1 class="h3">Lender registration review</h1>
+
+        <p class="text-muted">
+            Review the lending business information and registration status.
+        </p>
+    </div>
+
+    <div class="card shadow-sm mb-4">
+        <div class="card-header bg-body">
+            <h2 class="h5 mb-0">Business information</h2>
+        </div>
+
+        <div class="card-body">
+            <dl class="row mb-0">
+
+                <dt class="col-sm-4">Business name</dt>
+                <dd class="col-sm-8">{{ lender.name }}</dd>
+
+                <dt class="col-sm-4">Owner email</dt>
+                <dd class="col-sm-8">{{ lender.owner.email }}</dd>
+
+                <dt class="col-sm-4">Description</dt>
+                <dd class="col-sm-8 text-break">
+                    {{ lender.description or "No description provided." }}
+                </dd>
+
+                <dt class="col-sm-4">Registered on</dt>
+                <dd class="col-sm-8">
+                    {{ lender.created_at | ph_datetime }}
+                </dd>
+
+                <dt class="col-sm-4">Registration status</dt>
+                <dd class="col-sm-8">
+
+                    {% if lender.status == "pending" %}
+                        <span class="badge text-bg-warning">
+                            Pending
+                        </span>
+                    {% elif lender.status == "approved" %}
+                        <span class="badge text-bg-success">
+                            Approved
+                        </span>
+                    {% elif lender.status == "rejected" %}
+                        <span class="badge text-bg-danger">
+                            Rejected
+                        </span>
+                    {% else %}
+                        <span class="badge text-bg-secondary">
+                            Unknown
+                        </span>
+                    {% endif %}
+
+                </dd>
+
+            </dl>
+        </div>
+    </div>
+
+    {% if lender.status == "pending" %}
+
+        <div class="alert alert-warning">
+            This lender registration is awaiting administrator review.
+            Review the submitted information before making a decision.
+        </div>
+
+        <div class="row g-4">
+
+            <div class="col-lg-6">
+                <div class="card border-success h-100">
+                    <div class="card-body">
+
+                        <h2 class="h5 text-success">
+                            Approve registration
+                        </h2>
+
+                        <p class="text-muted">
+                            Approving this registration authorizes the
+                            lending business to operate on LendLink.
+                        </p>
+
+                        <form method="post"
+                              action="{{ url_for('admin.approve_registration', lender_id=lender.id) }}">
+
+                            {{ approve_form.hidden_tag() }}
+
+                            {{ approve_form.approve(
+                                class="btn btn-success",
+                                onclick="return confirm('Approve this lender registration?');"
+                            ) }}
+
+                        </form>
+
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-lg-6">
+                <div class="card border-danger h-100">
+                    <div class="card-body">
+
+                        <h2 class="h5 text-danger">
+                            Reject registration
+                        </h2>
+
+                        <p class="text-muted">
+                            Rejecting this registration prevents the
+                            lending business from operating on LendLink.
+                        </p>
+
+                        <form method="post"
+                              action="{{ url_for('admin.reject_registration', lender_id=lender.id) }}">
+
+                            {{ reject_form.hidden_tag() }}
+
+                            <div class="mb-3">
+
+                                {{ reject_form.reason.label(
+                                    class="form-label"
+                                ) }}
+
+                                {{ reject_form.reason(
+                                    class="form-control" + (" is-invalid" if reject_form.reason.errors else ""),
+                                    rows=4,
+                                    maxlength=1000,
+                                    required=True
+                                ) }}
+
+                                {% for error in reject_form.reason.errors %}
+                                    <div class="invalid-feedback">
+                                        {{ error }}
+                                    </div>
+                                {% endfor %}
+
+                                <div class="form-text">
+                                    Required. Maximum 1,000 characters.
+                                    The reason will be visible to the owner.
+                                </div>
+
+                            </div>
+
+                            {{ reject_form.reject(
+                                class="btn btn-danger",
+                                onclick="return confirm('Reject this lender registration?');"
+                            ) }}
+
+                        </form>
+
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+    {% elif lender.status in ["approved", "rejected"] %}
+
+        <div class="card shadow-sm">
+            <div class="card-header bg-body">
+                <h2 class="h5 mb-0">Review information</h2>
+            </div>
+
+            <div class="card-body">
+
+                {% if lender.reviewed_at and lender.reviewed_by %}
+
+                    <dl class="row mb-0">
+
+                        <dt class="col-sm-4">Reviewed by</dt>
+                        <dd class="col-sm-8">
+                            {{ lender.reviewed_by.email }}
+                        </dd>
+
+                        <dt class="col-sm-4">Reviewed on</dt>
+                        <dd class="col-sm-8">
+                            {{ lender.reviewed_at | ph_datetime }}
+                        </dd>
+
+                        {% if lender.status == "rejected" %}
+
+                            <dt class="col-sm-4">Rejection reason</dt>
+                            <dd class="col-sm-8 text-break">
+                                {{ lender.rejection_reason or "Not recorded." }}
+                            </dd>
+
+                        {% endif %}
+
+                    </dl>
+
+                {% else %}
+
+                    <div class="alert alert-secondary mb-0">
+                        Review information is unavailable for this
+                        existing registration.
+                    </div>
+
+                {% endif %}
+
+            </div>
+        </div>
+
+        <div class="alert alert-info mt-4">
+            This registration has already been reviewed.
+            Further approval or rejection is not permitted.
+        </div>
+
+    {% endif %}
+
+</div>
+{% endblock %}

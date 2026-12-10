@@ -56,8 +56,9 @@
                             class="nav-link text-white"
                             href="{{ url_for('lender.dashboard') }}"
                         >
-                            Lender Dashboard
+                            {{ 'Lender Dashboard' if has_approved_lender else 'Registration status' }}
                         </a>
+                        {% if has_approved_lender %}
                         <a
                             class="nav-link text-white"
                             href="{{ url_for('reports.dashboard') }}"
@@ -69,6 +70,11 @@
                             href="{{ url_for('payments.dashboard') }}"
                         >
                             Payments
+                        </a>
+                        {% endif %}
+                    {% elif current_user.has_role('admin') %}
+                        <a class="nav-link text-white" href="{{ url_for('admin.dashboard') }}">
+                            Administrator dashboard
                         </a>
                     {% endif %}
 
@@ -106,6 +112,9 @@
                         href="{{ url_for('auth.register') }}"
                     >
                         Create account
+                    </a>
+                    <a class="nav-link text-white" href="{{ url_for('auth.register_lender') }}">
+                        Register as a lender
                     </a>
                 {% endif %}
             </div>

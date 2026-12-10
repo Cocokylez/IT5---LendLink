@@ -1,15 +1,18 @@
+
 from flask_wtf import FlaskForm
 from wtforms import (
     EmailField,
     PasswordField,
     StringField,
     SubmitField,
+    TextAreaField,
 )
 from wtforms.validators import (
     DataRequired,
     Email,
     EqualTo,
     Length,
+    Optional,
 )
 
 
@@ -72,3 +75,33 @@ class RegistrationForm(FlaskForm):
         ],
     )
     submit = SubmitField("Create Account")
+
+
+class LenderRegistrationForm(FlaskForm):
+    name = StringField(
+        "Lending Business Name",
+        filters=[strip_text],
+        validators=[DataRequired(), Length(max=150)],
+    )
+    description = TextAreaField(
+        "Business Description",
+        filters=[strip_text],
+        validators=[Optional(), Length(max=2000)],
+    )
+    email = EmailField(
+        "Owner Email",
+        filters=[normalize_email],
+        validators=[DataRequired(), Email(), Length(max=255)],
+    )
+    password = PasswordField(
+        "Password",
+        validators=[DataRequired(), Length(min=8, max=128)],
+    )
+    confirm_password = PasswordField(
+        "Confirm Password",
+        validators=[
+            DataRequired(),
+            EqualTo("password", message="Passwords must match."),
+        ],
+    )
+    submit = SubmitField("Submit Registration")

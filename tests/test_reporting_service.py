@@ -1,6 +1,8 @@
 from datetime import date, datetime, timezone
 from decimal import Decimal
 
+import pytest
+
 from app.models import (
     User,
     Lender,
@@ -20,7 +22,7 @@ def test_lender_report_counts_and_outstanding_balance(
 ):
     loan = session.get(Loan, active_loan["loan_id"])
 
-    report = get_lender_report(loan.lender_id)
+    report = get_lender_report(loan.lender_id, actor_user_id=active_loan["owner_user_id"])
 
     assert report["total_loans"] == 2
     assert report["active_loans"] == 1
@@ -50,6 +52,7 @@ def test_lender_report_collection_date_filter(session, active_loan):
 
     report = get_lender_report(
         loan.lender_id,
+        actor_user_id=active_loan["owner_user_id"],
         start_date=date(2026, 2, 1),
         end_date=date(2026, 2, 28),
     )
@@ -57,19 +60,9 @@ def test_lender_report_collection_date_filter(session, active_loan):
     assert report["total_collections"] == Decimal("300.00")
 
 
-def test_lender_report_empty_results(session):
-    report = get_lender_report(999999)
-
-    assert report["total_loans"] == 0
-    assert report["active_loans"] == 0
-    assert report["completed_loans"] == 0
-    assert report["pending_applications"] == 0
-    assert report["total_principal_disbursed"] == Decimal("0")
-    assert report["total_repayment_receivable"] == Decimal("0")
-    assert report["outstanding_balance"] == Decimal("0")
-    assert report["total_collections"] == Decimal("0")
-    assert report["overdue_installment_count"] == 0
-    assert report["total_overdue_balance"] == Decimal("0")
+def test_lender_report_rejects_unknown_lender(active_loan):
+    with pytest.raises(PermissionError):
+        get_lender_report(999999, actor_user_id=active_loan["owner_user_id"])
 
 
 def test_lender_report_financial_totals_include_completed_disbursed_loans(
@@ -130,6 +123,7 @@ def test_lender_report_financial_totals_include_completed_disbursed_loans(
 
     report = get_lender_report(
         active.lender_id,
+        actor_user_id=active_loan["owner_user_id"],
         start_date=date(2026, 2, 1),
         end_date=date(2026, 2, 28),
     )
@@ -165,6 +159,7 @@ def test_lender_report_overdue_summary_uses_remaining_balance(
 
     report = get_lender_report(
         loan.lender_id,
+        actor_user_id=active_loan["owner_user_id"],
         as_of=date(2026, 2, 15),
     )
 
@@ -224,7 +219,7 @@ def test_lender_report_excludes_other_lenders(session, active_loan):
     )
     session.commit()
 
-    report = get_lender_report(original_loan.lender_id)
+    report = get_lender_report(original_loan.lender_id, actor_user_id=active_loan["owner_user_id"])
 
     assert report["total_loans"] == 1
     assert report["outstanding_balance"] == Decimal("3000.00")
@@ -238,6 +233,7 @@ def test_get_overdue_installments_returns_past_due_items(
 
     overdue = get_overdue_installments(
         loan.lender_id,
+        actor_user_id=active_loan["owner_user_id"],
         as_of=date(2026, 2, 15),
     )
 
@@ -262,6 +258,7 @@ def test_get_overdue_installments_excludes_paid_items(
 
     overdue = get_overdue_installments(
         loan.lender_id,
+        actor_user_id=active_loan["owner_user_id"],
         as_of=date(2026, 2, 15),
     )
 
@@ -316,6 +313,7 @@ def test_get_overdue_installments_excludes_other_lenders(
 
     overdue = get_overdue_installments(
         original_loan.lender_id,
+        actor_user_id=active_loan["owner_user_id"],
         as_of=date(2026, 2, 15),
     )
 
@@ -325,10 +323,6 @@ def test_get_overdue_installments_excludes_other_lenders(
     )
 
 
-def test_get_overdue_installments_empty_results(session):
-    overdue = get_overdue_installments(
-        999999,
-        as_of=date(2026, 2, 15),
-    )
-
-    assert overdue == []
+def test_get_overdue_installments_rejects_unknown_lender(active_loan):
+    with pytest.raises(PermissionError):
+        get_overdue_installments(999999, actor_user_id=active_loan["owner_user_id"])

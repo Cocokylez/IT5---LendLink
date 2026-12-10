@@ -7,7 +7,7 @@ from sqlalchemy import select
 from app.extensions import db
 from app.models import Lender, User
 from app.reports import reports
-from app.services.authorization_service import require_lender_access
+from app.services.authorization_service import approved_lender_scope
 from app.services.datetime_utils import ph_today
 from app.services.reporting_service import (
     get_lender_report,
@@ -18,25 +18,17 @@ from app.services.reporting_service import (
 @reports.route("/")
 @login_required
 def dashboard():
-    if not current_user.has_role(User.ROLE_OWNER):
+    if not current_user.is_active or not current_user.has_role(User.ROLE_OWNER):
         abort(403)
 
     lenders = db.session.execute(
         select(Lender)
-        .where(Lender.owner_user_id == current_user.id)
+        .where(*approved_lender_scope(current_user.id))
         .order_by(Lender.name)
     ).scalars().all()
 
     if not lenders:
-        return render_template(
-            "reports/dashboard.html",
-            lenders=[],
-            selected_lender=None,
-            report=None,
-            overdue_installments=[],
-            start_date="",
-            end_date="",
-        )
+        abort(403)
 
     lender_id_value = request.args.get("lender_id")
 
@@ -71,27 +63,25 @@ def dashboard():
     except ValueError:
         abort(400)
 
-    try:
-        require_lender_access(current_user.id, selected_lender.id)
-    except PermissionError:
-        abort(403)
-
     reporting_date = ph_today()
 
     try:
         report = get_lender_report(
             selected_lender.id,
+            actor_user_id=current_user.id,
             start_date=start_date,
             end_date=end_date,
             as_of=reporting_date,
         )
+        overdue_installments = get_overdue_installments(
+            selected_lender.id,
+            actor_user_id=current_user.id,
+            as_of=reporting_date,
+        )
+    except PermissionError:
+        abort(404)
     except ValueError:
         abort(400)
-
-    overdue_installments = get_overdue_installments(
-        selected_lender.id,
-        as_of=reporting_date,
-    )
 
     return render_template(
         "reports/dashboard.html",

@@ -5,6 +5,7 @@ from sqlalchemy import func, select
 
 from app.extensions import db
 from app.models import Disbursement, Installment, Loan, Payment
+from app.services.authorization_service import require_lender_access
 from app.services.datetime_utils import ph_today
 
 
@@ -13,6 +14,8 @@ def get_lender_report(
     start_date: date | None = None,
     end_date: date | None = None,
     as_of: date | None = None,
+    *,
+    actor_user_id: int,
 ) -> dict:
     """
     Return financial reporting totals for one lender.
@@ -20,6 +23,8 @@ def get_lender_report(
     Collection date filters apply only to recorded collections.
     Disbursement and repayment totals include completed loans.
     """
+
+    require_lender_access(actor_user_id, lender_id)
 
     if start_date and end_date and start_date > end_date:
         raise ValueError("Start date cannot be after end date.")
@@ -156,6 +161,8 @@ def get_lender_report(
 def get_overdue_installments(
     lender_id: int,
     as_of: date | None = None,
+    *,
+    actor_user_id: int,
 ) -> list[dict]:
     """
     Return overdue, unpaid installments for one lender.
@@ -164,6 +171,8 @@ def get_overdue_installments(
     """
 
     as_of = as_of or ph_today()
+
+    require_lender_access(actor_user_id, lender_id)
 
     installments = db.session.execute(
         select(Installment)

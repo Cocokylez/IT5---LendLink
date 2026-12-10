@@ -34,7 +34,7 @@ def test_report_excludes_reversed_payments(session, active_loan):
 
     make_reversal(active_loan, reversed_payment)
 
-    report = get_lender_report(loan.lender_id)
+    report = get_lender_report(loan.lender_id, actor_user_id=active_loan["owner_user_id"])
 
     assert report["total_collections"] == Decimal("400.00")
     assert report["outstanding_balance"] == Decimal("2600.00")
@@ -52,7 +52,7 @@ def test_report_returns_zero_when_all_payments_reversed(
     make_reversal(active_loan, first_payment)
     make_reversal(active_loan, second_payment)
 
-    report = get_lender_report(loan.lender_id)
+    report = get_lender_report(loan.lender_id, actor_user_id=active_loan["owner_user_id"])
 
     assert report["total_collections"] == Decimal("0.00")
     assert report["outstanding_balance"] == Decimal("3000.00")
@@ -78,6 +78,7 @@ def test_report_date_filter_excludes_reversed_payments(
 
     report = get_lender_report(
         loan.lender_id,
+        actor_user_id=active_loan["owner_user_id"],
         start_date=date(2026, 1, 10),
         end_date=date(2026, 1, 15),
     )
@@ -85,7 +86,7 @@ def test_report_date_filter_excludes_reversed_payments(
     assert report["total_collections"] == Decimal("600.00")
     assert report["outstanding_balance"] == Decimal("1800.00")
 
-    all_time_report = get_lender_report(loan.lender_id)
+    all_time_report = get_lender_report(loan.lender_id, actor_user_id=active_loan["owner_user_id"])
 
     assert all_time_report["total_collections"] == Decimal("1200.00")
 
@@ -147,8 +148,8 @@ def test_report_reversal_preserves_lender_isolation(
     other_reversed = make_payment(other_fixture, "300.00")
     make_reversal(other_fixture, other_reversed)
 
-    own_report = get_lender_report(original_loan.lender_id)
-    other_report = get_lender_report(other_lender.id)
+    own_report = get_lender_report(original_loan.lender_id, actor_user_id=active_loan["owner_user_id"])
+    other_report = get_lender_report(other_lender.id, actor_user_id=other_owner.id)
 
     assert own_report["total_collections"] == Decimal("400.00")
     assert own_report["outstanding_balance"] == Decimal("2600.00")
@@ -165,7 +166,7 @@ def test_report_after_completed_loan_reopening(session, active_loan):
     make_payment(active_loan, "1000.00")
     final_payment = make_payment(active_loan, "2000.00")
 
-    completed_report = get_lender_report(loan.lender_id)
+    completed_report = get_lender_report(loan.lender_id, actor_user_id=active_loan["owner_user_id"])
 
     assert completed_report["completed_loans"] == 1
     assert completed_report["active_loans"] == 0
@@ -174,7 +175,7 @@ def test_report_after_completed_loan_reopening(session, active_loan):
 
     make_reversal(active_loan, final_payment)
 
-    reopened_report = get_lender_report(loan.lender_id)
+    reopened_report = get_lender_report(loan.lender_id, actor_user_id=active_loan["owner_user_id"])
 
     assert reopened_report["completed_loans"] == 0
     assert reopened_report["active_loans"] == 1

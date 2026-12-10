@@ -1,8 +1,7 @@
-
 from datetime import datetime, timezone
 
-from werkzeug.security import generate_password_hash, check_password_hash
 from flask_login import UserMixin
+from werkzeug.security import generate_password_hash, check_password_hash
 
 from app.extensions import db
 
@@ -12,7 +11,13 @@ class User(UserMixin, db.Model):
 
     ROLE_BORROWER = "borrower"
     ROLE_OWNER = "owner"
-    VALID_ROLES = {ROLE_BORROWER, ROLE_OWNER}
+    ROLE_ADMIN = "admin"
+
+    VALID_ROLES = {
+        ROLE_BORROWER,
+        ROLE_OWNER,
+        ROLE_ADMIN,
+    }
 
     id = db.Column(db.Integer, primary_key=True)
     email = db.Column(
@@ -22,13 +27,16 @@ class User(UserMixin, db.Model):
         index=True,
     )
     password_hash = db.Column(db.String(255), nullable=False)
-
     role = db.Column(
         db.String(30),
         nullable=False,
         default=ROLE_BORROWER,
     )
-    is_active = db.Column(db.Boolean, nullable=False, default=True)
+    is_active = db.Column(
+        db.Boolean,
+        nullable=False,
+        default=True,
+    )
     created_at = db.Column(
         db.DateTime(timezone=True),
         nullable=False,
@@ -37,7 +45,7 @@ class User(UserMixin, db.Model):
 
     __table_args__ = (
         db.CheckConstraint(
-            "role IN ('borrower', 'owner')",
+            "role IN ('borrower', 'owner', 'admin')",
             name="ck_users_valid_role",
         ),
     )
@@ -51,6 +59,7 @@ class User(UserMixin, db.Model):
     owned_lenders = db.relationship(
         "Lender",
         back_populates="owner",
+        foreign_keys="Lender.owner_user_id",
     )
 
     def set_password(self, password):

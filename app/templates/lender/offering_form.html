@@ -59,14 +59,6 @@
     <p class="text-muted">{{ lender.name }}</p>
 </div>
 
-{% if lender.status != "approved" %}
-<div class="alert alert-warning">
-    Your lender profile is not yet approved.
-    This offering will not be available to borrowers
-    until your lender profile is approved.
-</div>
-{% endif %}
-
 <div class="card shadow-sm">
     <div class="card-body p-4">
 

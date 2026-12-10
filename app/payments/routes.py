@@ -7,6 +7,10 @@ from app.extensions import db
 from app.models import Lender, Loan, Payment, PaymentAllocation, PaymentReversal, User
 from app.payments import payments
 from app.payments.forms import RecordPaymentForm, ReversePaymentForm
+from app.services.authorization_service import (
+    approved_lender_scope,
+    has_approved_lender,
+)
 from app.services.payment_service import record_payment
 from app.services.payment_reversal_service import reverse_payment
 
@@ -18,7 +22,7 @@ def owned_loan_or_404(loan_id):
         .join(Loan.lender)
         .where(
             Loan.id == loan_id,
-            Lender.owner_user_id == current_user.id,
+            *approved_lender_scope(current_user.id),
         )
     )
 
@@ -26,14 +30,17 @@ def owned_loan_or_404(loan_id):
 @payments.get("/")
 @login_required
 def dashboard():
-    if not current_user.has_role(User.ROLE_OWNER):
+    if not current_user.is_active or not current_user.has_role(User.ROLE_OWNER):
+        abort(403)
+
+    if not has_approved_lender(current_user.id):
         abort(403)
 
     loans = db.session.scalars(
         db.select(Loan)
         .join(Loan.lender)
         .where(
-            Lender.owner_user_id == current_user.id,
+            *approved_lender_scope(current_user.id),
             Loan.status == "active",
         )
         .options(
@@ -52,7 +59,7 @@ def dashboard():
 @payments.get("/loan/<int:loan_id>")
 @login_required
 def loan_detail(loan_id):
-    if not current_user.has_role(User.ROLE_OWNER):
+    if not current_user.is_active or not current_user.has_role(User.ROLE_OWNER):
         abort(403)
 
     loan = owned_loan_or_404(loan_id)
@@ -66,7 +73,7 @@ def loan_detail(loan_id):
 @payments.route("/loan/<int:loan_id>/record", methods=["GET", "POST"])
 @login_required
 def record(loan_id):
-    if not current_user.has_role(User.ROLE_OWNER):
+    if not current_user.is_active or not current_user.has_role(User.ROLE_OWNER):
         abort(403)
 
     loan = owned_loan_or_404(loan_id)
@@ -120,7 +127,7 @@ def record(loan_id):
 @payments.get("/loan/<int:loan_id>/history")
 @login_required
 def history(loan_id):
-    if not current_user.has_role(User.ROLE_OWNER):
+    if not current_user.is_active or not current_user.has_role(User.ROLE_OWNER):
         abort(403)
 
     loan = owned_loan_or_404(loan_id)
@@ -152,15 +159,19 @@ def history(loan_id):
 )
 @login_required
 def reverse(payment_id):
-    if not current_user.has_role(User.ROLE_OWNER):
+    if not current_user.is_active or not current_user.has_role(User.ROLE_OWNER):
         abort(403)
 
-    payment = db.session.get(Payment, payment_id)
-
-    if payment is None:
-        abort(404)
-
-    loan = owned_loan_or_404(payment.loan_id)
+    payment = db.first_or_404(
+        db.select(Payment)
+        .join(Payment.loan)
+        .join(Loan.lender)
+        .where(
+            Payment.id == payment_id,
+            *approved_lender_scope(current_user.id),
+        )
+    )
+    loan = payment.loan
 
     if payment.reversal is not None:
         flash("This payment has already been reversed.", "warning")

@@ -115,7 +115,7 @@ def dashboard():
 def available_lenders():
     lenders = db.session.scalars(
         select(Lender)
-        .where(Lender.status == "approved")
+        .where(Lender.status == Lender.STATUS_APPROVED)
         .order_by(Lender.name, Lender.id)
     ).all()
 
@@ -144,7 +144,7 @@ def available_offerings():
         selected_lender = db.session.scalar(
             select(Lender).where(
                 Lender.id == lender_id,
-                Lender.status == "approved",
+                Lender.status == Lender.STATUS_APPROVED,
             )
         )
 
@@ -207,7 +207,7 @@ def offering_details(offering_id):
         .where(
             LoanOffering.id == offering_id,
             LoanOffering.is_active.is_(True),
-            Lender.status == "approved",
+            Lender.status == Lender.STATUS_APPROVED,
         )
     )
 

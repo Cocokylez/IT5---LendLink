@@ -16,6 +16,7 @@ from app.lender.forms import (
     ph_now,
 )
 from app.models import Lender, Loan, User
+from app.services.authorization_service import approved_lender_scope
 from app.services.disbursement_service import record_disbursement
 from app.services.loan_approval_service import approve_loan
 from app.services.loan_calculator import add_months, calculate_loan
@@ -25,7 +26,7 @@ from app.services.loan_rejection_service import reject_loan
 @lender.get("/")
 @login_required
 def dashboard():
-    if not current_user.has_role(User.ROLE_OWNER):
+    if not current_user.is_active or not current_user.has_role(User.ROLE_OWNER):
         abort(403)
 
     lenders = db.session.scalars(
@@ -40,12 +41,12 @@ def dashboard():
 @lender.route("/lenders/<int:lender_id>/profile", methods=["GET", "POST"])
 @login_required
 def profile(lender_id):
-    if not current_user.has_role(User.ROLE_OWNER):
+    if not current_user.is_active or not current_user.has_role(User.ROLE_OWNER):
         abort(403)
 
     query = db.select(Lender).where(
         Lender.id == lender_id,
-        Lender.owner_user_id == current_user.id,
+        *approved_lender_scope(current_user.id),
     )
 
     if request.method == "POST":
@@ -85,13 +86,13 @@ def profile(lender_id):
 @lender.get("/lenders/<int:lender_id>/applications")
 @login_required
 def applications(lender_id):
-    if not current_user.has_role(User.ROLE_OWNER):
+    if not current_user.is_active or not current_user.has_role(User.ROLE_OWNER):
         abort(403)
 
     owned_lender = db.first_or_404(
         db.select(Lender).where(
             Lender.id == lender_id,
-            Lender.owner_user_id == current_user.id,
+            *approved_lender_scope(current_user.id),
         )
     )
 
@@ -116,7 +117,7 @@ def owned_loan_or_404(loan_id):
         .join(Loan.lender)
         .where(
             Loan.id == loan_id,
-            Lender.owner_user_id == current_user.id,
+            *approved_lender_scope(current_user.id),
         )
     )
 
@@ -185,7 +186,7 @@ def render_application(
 @lender.get("/applications/<int:loan_id>")
 @login_required
 def application(loan_id):
-    if not current_user.has_role(User.ROLE_OWNER):
+    if not current_user.is_active or not current_user.has_role(User.ROLE_OWNER):
         abort(403)
 
     return render_application(owned_loan_or_404(loan_id))
@@ -194,7 +195,7 @@ def application(loan_id):
 @lender.post("/applications/<int:loan_id>/approve")
 @login_required
 def approve_application(loan_id):
-    if not current_user.has_role(User.ROLE_OWNER):
+    if not current_user.is_active or not current_user.has_role(User.ROLE_OWNER):
         abort(403)
 
     loan = owned_loan_or_404(loan_id)
@@ -230,7 +231,7 @@ def approve_application(loan_id):
 @lender.post("/applications/<int:loan_id>/reject")
 @login_required
 def reject_application(loan_id):
-    if not current_user.has_role(User.ROLE_OWNER):
+    if not current_user.is_active or not current_user.has_role(User.ROLE_OWNER):
         abort(403)
 
     loan = owned_loan_or_404(loan_id)
@@ -263,7 +264,7 @@ def reject_application(loan_id):
 @lender.post("/applications/<int:loan_id>/disburse")
 @login_required
 def disburse_application(loan_id):
-    if not current_user.has_role(User.ROLE_OWNER):
+    if not current_user.is_active or not current_user.has_role(User.ROLE_OWNER):
         abort(403)
 
     loan = owned_loan_or_404(loan_id)

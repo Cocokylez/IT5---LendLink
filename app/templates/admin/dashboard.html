@@ -1,0 +1,138 @@
+
+{% extends "base.html" %}
+
+{% block title %}Administrator dashboard | LendLink{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+    <h1 class="h2">Administrator dashboard</h1>
+    <p class="text-muted mb-0">
+        Monitor and manage lender registrations.
+    </p>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3">
+        <div class="card shadow-sm h-100">
+            <div class="card-body">
+                <h2 class="h6 text-muted">Total lenders</h2>
+                <p class="h2 mb-0">{{ counts.total }}</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-6 col-lg-3">
+        <div class="card shadow-sm h-100">
+            <div class="card-body">
+                <h2 class="h6 text-muted">Pending review</h2>
+                <p class="h2 text-warning mb-0">
+                    {{ counts.pending }}
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-6 col-lg-3">
+        <div class="card shadow-sm h-100">
+            <div class="card-body">
+                <h2 class="h6 text-muted">Approved</h2>
+                <p class="h2 text-success mb-0">
+                    {{ counts.approved }}
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-6 col-lg-3">
+        <div class="card shadow-sm h-100">
+            <div class="card-body">
+                <h2 class="h6 text-muted">Rejected</h2>
+                <p class="h2 text-danger mb-0">
+                    {{ counts.rejected }}
+                </p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<section class="card shadow-sm">
+    <div class="card-body">
+        <h2 class="h5 mb-3">Lender registrations</h2>
+
+        {% if lenders %}
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th scope="col">Business name</th>
+                            <th scope="col">Owner email</th>
+                            <th scope="col">Status</th>
+                            <th scope="col">Registered</th>
+                            <th scope="col">Reviewed</th>
+                            <th scope="col">Action</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        {% for lender in lenders %}
+                            <tr>
+                                <td>
+                                    <strong>{{ lender.name }}</strong>
+                                </td>
+
+                                <td>{{ lender.owner.email }}</td>
+
+                                <td>
+                                    {% if lender.status == "pending" %}
+                                        <span class="badge text-bg-warning">
+                                            Pending
+                                        </span>
+                                    {% elif lender.status == "approved" %}
+                                        <span class="badge text-bg-success">
+                                            Approved
+                                        </span>
+                                    {% elif lender.status == "rejected" %}
+                                        <span class="badge text-bg-danger">
+                                            Rejected
+                                        </span>
+                                    {% else %}
+                                        <span class="badge text-bg-secondary">
+                                            Unknown
+                                        </span>
+                                    {% endif %}
+                                </td>
+
+                                <td>
+                                    {{ lender.created_at | ph_datetime }}
+                                </td>
+
+                                <td>
+                                    {{ lender.reviewed_at | ph_datetime }}
+                                </td>
+
+                                <td class="text-nowrap">
+                                    {% if lender.status == "pending" %}
+                                        <a href="{{ url_for('admin.lender_review', lender_id=lender.id) }}"
+                                           class="btn btn-primary btn-sm">
+                                            Review
+                                        </a>
+                                    {% else %}
+                                        <a href="{{ url_for('admin.lender_review', lender_id=lender.id) }}"
+                                           class="btn btn-outline-secondary btn-sm">
+                                            View details
+                                        </a>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <p class="text-muted mb-0">
+                No lender registrations found.
+            </p>
+        {% endif %}
+    </div>
+</section>
+{% endblock %}
