@@ -84,7 +84,7 @@ class ApproveLoanForm(FlaskForm):
         "Term (months)",
         validators=[
             InputRequired(),
-            NumberRange(min=1, max=360, message="Enter 1 to 360 months."),
+           NumberRange(min=1, max=MAX_TERM, message=f"Enter 1 to {MAX_TERM} months."),
         ],
     )
     first_due_date = DateField(
