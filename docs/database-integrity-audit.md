@@ -1,13 +1,15 @@
 # LendLink Database Integrity Audit
 
-**Audit date:** December 11, 2026  
-**Branch:** `feature/database-final-audit`  
-**Migration revision:** `3c6a5bf8e96c`  
-**Target database:** `lendlink_migration_audit_retry`  
-**Database server:** MySQL 8.4.3 (Laragon)  
-**Audit status:** Synthetic integrity tests and owner-side runtime workflow audit completed; final documentation review pending.
+**Audit date:** December 11, 2026
+**Branch:** `feature/database-final-audit`
+**Migration revision:** `3c6a5bf8e96c`
+**Target database:** `lendlink_migration_audit_retry`
+**Database server:** MySQL 8.4.3 (Laragon)
+**Audit status:** Synthetic integrity tests and owner-side runtime workflow audit completed.
 
 ## 1. Audit Scope
+
+This report documents the audit at revision 3c6a5bf8e96c. PR #18 later introduced lender provisioning, administrator approval, and migration 7eff00ac6780. See PR #18 for separate verification of the new workflows.
 
 This audit verifies database constraints, referential integrity, uniqueness rules, payment allocation consistency, payment reversal behavior, and payment deletion protection.
 
@@ -169,21 +171,7 @@ These findings do not establish confirmed integrity defects. The team lead instr
 
 ### 7.1 Approved Roles and Feature Scope
 
-The team lead confirmed that the current approved implementation uses two application roles:
-
-- Borrower
-- Lender Owner
-
-The original four-role architecture was simplified during development. Lender Staff functionality is intentionally excluded. The final Platform Administrator decision remains part of the team lead's lender provisioning assignment.
-
-Lender provisioning and approval are also assigned to the team lead and remain pending final implementation. The team lead will determine whether provisioning uses an authorized CLI workflow or a dedicated administrator module.
-
-Accordingly:
-
-- No additional user roles or changes to the users model are authorized.
-- No lender staff table, membership model, staff account management, or staff authorization should be introduced.
-- No administrator routes, lender approval functionality, or related database changes should be implemented independently.
-- Any revisions to the original proposal will be coordinated separately by the team lead.
+The audited revision had Borrower and Lender Owner roles. Lender Staff was excluded. Platform Administrator and lender approval arrived in PR #18.
 
 No application code, models, migrations, or business rules were changed during this review.
 ## 8. Scope and Change Control
@@ -205,24 +193,17 @@ All synthetic records were rolled back, and all 10 application tables were verif
 
 The application-level review confirmed the existing validation mechanisms for lender filtering, installment status calculation, disbursement amounts, loan offering limits, and timestamp updates. These mechanisms will remain unchanged unless a concrete integrity vulnerability is demonstrated and approved for correction.
 
-The current two-role architecture and exclusion of Lender Staff are intentional decisions confirmed by the team lead. Lender provisioning and approval remain assigned to the team lead.
-
-The following tasks remain outstanding:
-
-1. Submit the completed database integrity and runtime workflow evidence for team review.
-2. Complete the backup and restoration audit, if it remains within the team's assigned scope.
-3. Verify actual lender registration and admin approval separately when that feature is ready.
-4. Complete final documentation review and pull request preparation.
+Backup and restoration were outside this audit. PR #18 records the lender registration and administrator approval checks.
 
 No application source files, database models, existing migrations, credentials, permanent database grants, authentication plugins, or global MySQL settings were modified during this audit. The temporary schema-specific grant for the owner-side runtime audit was revoked after testing, and all pre-existing grants remained unchanged.
 
 
 ## 10. Owner-Side Runtime Workflow Audit
 
-**Audit date:** December 10, 2026  
-**Disposable database:** `lendlink_owner_workflow_test_20261210`  
-**Final migration revision:** `3c6a5bf8e96c`  
-**Database server:** MySQL 8.4.3  
+**Audit date:** December 10, 2026
+**Disposable database:** `lendlink_owner_workflow_test_20261210`
+**Final migration revision:** `3c6a5bf8e96c`
+**Database server:** MySQL 8.4.3
 **Runtime account:** `lendlink_app`@`127.0.0.1`
 
 ### 10.1 Test Setup
@@ -284,7 +265,7 @@ The installment remained `upcoming` because its due date was still in the future
 
 The lender was seeded with approved status solely to enable testing of the owner-side loan workflows.
 
-Actual lender registration, lender provisioning, and admin approval were not tested. The team lead confirmed that these workflows will be verified separately when the relevant feature is ready.
+Actual lender registration, lender provisioning, and admin approval were not tested. PR #18 records separate verification of these workflows.
 
 ### 10.6 Cleanup
 
