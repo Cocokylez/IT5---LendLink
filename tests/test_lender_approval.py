@@ -1,5 +1,6 @@
 from datetime import date, timedelta
 from decimal import Decimal
+from app.services.loan_approval_service import approve_loan
 
 import pytest
 
@@ -164,3 +165,62 @@ def test_application_cannot_be_approved_twice(app, session, records, loans):
 
     session.expire_all()
     assert len(session.get(Loan, loans["mine"]).installments) == 6
+
+def test_owner_can_approve_a_120_month_term(app, session, records, loans):
+    client = signed_in(app, records["owner"])
+    token = form_token(client, application_path(loans["mine"]))
+
+    response = client.post(
+        approve_path(loans["mine"]),
+        data=approval_data(token, term_months="120"),
+    )
+
+    assert response.status_code == 302
+
+    session.expire_all()
+    loan = session.get(Loan, loans["mine"])
+    assert loan.status == "approved"
+    assert loan.term_months == 120
+    assert len(loan.installments) == 120
+
+
+def test_form_refuses_a_121_month_term(app, session, records, loans):
+    client = signed_in(app, records["owner"])
+    token = form_token(client, application_path(loans["mine"]))
+
+    response = client.post(
+        approve_path(loans["mine"]),
+        data=approval_data(token, term_months="121"),
+    )
+
+    assert response.status_code == 400
+    assert "Enter 1 to 120 months." in response.text
+
+    session.expire_all()
+    loan = session.get(Loan, loans["mine"])
+    assert loan.status == "pending"
+    assert loan.installments == []
+
+
+def test_term_box_stops_at_120(app, records, loans):
+    client = signed_in(app, records["owner"])
+    response = client.get(application_path(loans["mine"]))
+
+    assert 'max="120"' in response.text
+
+
+def test_backend_still_refuses_a_121_month_term(app, session, records, loans):
+    with pytest.raises(ValueError, match="Loan term cannot exceed 120 months"):
+        approve_loan(
+            loan_id=loans["mine"],
+            actor_user_id=records["owner"],
+            approved_principal=Decimal("15000.00"),
+            monthly_interest_rate=Decimal("2.0000"),
+            term_months=121,
+            first_due_date=date.today() + timedelta(days=30),
+        )
+
+    session.expire_all()
+    loan = session.get(Loan, loans["mine"])
+    assert loan.status == "pending"
+    assert loan.installments == []
