@@ -20,6 +20,9 @@ class Payment(db.Model):
     reference_number = db.Column(db.String(100), nullable=True)
     notes = db.Column(db.Text, nullable=True)
 
+    # Payment form idempotency (one key per submitted payment form)
+    submission_key = db.Column(db.String(64), nullable=True)
+
     recorded_by_user_id = db.Column(
         db.Integer,
         db.ForeignKey("users.id"),
@@ -54,6 +57,10 @@ class Payment(db.Model):
             "id",
             "loan_id",
             name="uq_payments_id_loan",
+        ),
+        db.UniqueConstraint(
+            "submission_key",
+            name="uq_payments_submission_key",
         ),
         db.CheckConstraint(
             "amount > 0",

@@ -1,8 +1,11 @@
-
+import sqlite3
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
+from hashlib import sha256
 
+from pymysql.err import IntegrityError as MySQLIntegrityError
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from app.extensions import db
 from app.models import Loan, Installment, Payment, PaymentAllocation
@@ -19,6 +22,65 @@ def money(value):
     return Decimal(str(value)).quantize(CENT)
 
 
+class DuplicatePaymentError(ValueError):
+    """Raised when the same payment form is submitted more than once."""
+
+
+def payment_submission_key(loan_id: int, submission_token) -> str:
+    """Turn a form's one-time token into the key saved with the payment."""
+
+    if (
+        not isinstance(submission_token, str)
+        or not submission_token.strip()
+        or len(submission_token) > 128
+    ):
+        raise ValueError("Invalid payment submission identifier.")
+
+    return sha256(
+        f"{loan_id}:{submission_token}".encode("utf-8")
+    ).hexdigest()
+
+
+def payment_already_recorded(submission_key: str) -> bool:
+    """Return whether a payment with this submission key is saved."""
+
+    return db.session.scalar(
+        select(Payment.id).where(Payment.submission_key == submission_key)
+    ) is not None
+
+
+def _is_duplicate_payment_error(error: IntegrityError) -> bool:
+    """Identify violations of the payment submission key."""
+
+    original_error = error.orig
+
+    # MySQL duplicate unique constraint.
+    if isinstance(original_error, MySQLIntegrityError):
+        if len(original_error.args) < 2:
+            return False
+
+        error_code = original_error.args[0]
+        error_message = str(original_error.args[1])
+
+        return error_code == 1062 and error_message.endswith(
+            (
+                "for key 'payments.uq_payments_submission_key'",
+                "for key 'uq_payments_submission_key'",
+            )
+        )
+
+    # SQLite unique constraint used by automated tests.
+    if isinstance(original_error, sqlite3.IntegrityError):
+        return (
+            getattr(original_error, "sqlite_errorcode", None)
+            == sqlite3.SQLITE_CONSTRAINT_UNIQUE
+            and str(original_error)
+            == "UNIQUE constraint failed: payments.submission_key"
+        )
+
+    return False
+
+
 def record_payment(
     loan_id: int,
     amount,
@@ -26,8 +88,15 @@ def record_payment(
     recorded_by_user_id: int,
     reference_number: str | None = None,
     notes: str | None = None,
+    submission_token: str | None = None,
 ) -> Payment:
-    """Record a payment and allocate it to the oldest unpaid installments."""
+    """Record a payment and allocate it to the oldest unpaid installments.
+
+    With a submission_token (one per payment form), sending the same form
+    again raises DuplicatePaymentError instead of recording it twice.
+    """
+
+    submission_key = None
 
     try:
         loan = db.session.execute(
@@ -44,6 +113,17 @@ def record_payment(
             raise ValueError("The recording user is required.")
 
         require_lender_access(recorded_by_user_id, loan.lender_id)
+
+        # Stop a double-click or retry of the same payment form. If two copies
+        # arrive at the same moment, the unique key in the database stops the
+        # second one when it is saved (see the IntegrityError handler below).
+        if submission_token is not None:
+            submission_key = payment_submission_key(loan.id, submission_token)
+
+            if payment_already_recorded(submission_key):
+                raise DuplicatePaymentError(
+                    "This payment has already been recorded."
+                )
 
         if loan.status != "active":
             raise ValueError(
@@ -124,6 +204,7 @@ def record_payment(
             reference_number=reference_number,
             notes=notes,
             recorded_by_user_id=recorded_by_user_id,
+            submission_key=submission_key,
         )
 
         db.session.add(payment)
@@ -186,6 +267,21 @@ def record_payment(
         db.session.commit()
 
         return payment
+
+    except IntegrityError as exc:
+        db.session.rollback()
+
+        # Only a repeated submission key means the payment was already saved.
+        if (
+            submission_key is not None
+            and _is_duplicate_payment_error(exc)
+        ):
+            raise DuplicatePaymentError(
+                "This payment has already been recorded."
+            ) from exc
+
+        # Keep other database errors as they are.
+        raise
 
     except Exception:
         db.session.rollback()
