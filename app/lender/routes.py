@@ -18,6 +18,8 @@ from app.lender.forms import (
 from app.models import Lender, Loan, User
 from app.services.authorization_service import approved_lender_scope
 from app.services.disbursement_service import record_disbursement
+from app.services.datetime_utils import ph_today
+from app.services.installment_status import determine_installment_status
 from app.services.loan_approval_service import approve_loan
 from app.services.loan_calculator import add_months, calculate_loan
 from app.services.loan_rejection_service import reject_loan
@@ -171,6 +173,26 @@ def render_application(
     if loan.disbursement is not None:
         released_at = as_ph_time(loan.disbursement.disbursed_at)
 
+        # The saved status only changes when a payment is recorded or reversed.
+    # For an active loan, work it out for today (Philippine date) with the
+    # same rule the payment page, the borrower page and the reports use.
+    installment_statuses = {
+        item.id: item.status for item in loan.installments
+    }
+
+    if loan.status == "active":
+        today = ph_today()
+
+        installment_statuses = {
+            item.id: determine_installment_status(
+                item.amount_due,
+                item.amount_paid,
+                item.due_date,
+                as_of=today,
+            )
+            for item in loan.installments
+        }
+
     page = render_template(
         "lender/application.html",
         loan=loan,
@@ -179,6 +201,7 @@ def render_application(
         reject_form=reject_form,
         disburse_form=disburse_form,
         released_at=released_at,
+        installment_statuses=installment_statuses,
     )
     return page, status
 

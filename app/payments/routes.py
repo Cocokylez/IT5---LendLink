@@ -11,6 +11,8 @@ from app.services.authorization_service import (
     approved_lender_scope,
     has_approved_lender,
 )
+from app.services.datetime_utils import ph_today
+from app.services.installment_status import determine_installment_status
 from app.services.payment_service import record_payment
 from app.services.payment_reversal_service import reverse_payment
 
@@ -64,9 +66,30 @@ def loan_detail(loan_id):
 
     loan = owned_loan_or_404(loan_id)
 
+        # The saved status only changes when a payment is recorded or reversed.
+    # For an active loan, work it out for today (Philippine date) with the
+    # same rule the borrower page and the reports use.
+    installment_statuses = {
+        item.id: item.status for item in loan.installments
+    }
+
+    if loan.status == "active":
+        today = ph_today()
+
+        installment_statuses = {
+            item.id: determine_installment_status(
+                item.amount_due,
+                item.amount_paid,
+                item.due_date,
+                as_of=today,
+            )
+            for item in loan.installments
+        }
+
     return render_template(
         "payments/loan_detail.html",
         loan=loan,
+        installment_statuses=installment_statuses,
     )
 
 
