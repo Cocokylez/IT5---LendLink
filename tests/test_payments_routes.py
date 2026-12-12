@@ -199,7 +199,19 @@ def test_owner_can_record_payment(
 
     client = signed_in(app, owner_id)
     path = f"/payments/loan/{loan_id}/record"
-    token = form_token(client, path)
+
+    # The form carries a CSRF token and a one-time submission token.
+    form_page = client.get(path)
+    assert form_page.status_code == 200
+
+    csrf_token = re.search(
+        r'name="csrf_token"[^>]*value="([^"]+)"', form_page.text
+    )
+    submission_token = re.search(
+        r'name="submission_token"[^>]*value="([^"]+)"', form_page.text
+    )
+    assert csrf_token is not None
+    assert submission_token is not None
 
     response = client.post(
         path,
@@ -208,7 +220,8 @@ def test_owner_can_record_payment(
             "payment_date": "2026-01-10",
             "reference_number": "TEST-001",
             "notes": "Test payment",
-            "csrf_token": token,
+            "csrf_token": csrf_token.group(1),
+            "submission_token": submission_token.group(1),
         },
     )
 
@@ -220,6 +233,7 @@ def test_owner_can_record_payment(
 
     assert payment.amount == Decimal("400.00")
     assert payment.reference_number == "TEST-001"
+    assert payment.submission_key is not None
 
 
 def test_owner_cannot_access_another_owners_loan(
