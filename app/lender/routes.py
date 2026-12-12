@@ -173,7 +173,7 @@ def render_application(
     if loan.disbursement is not None:
         released_at = as_ph_time(loan.disbursement.disbursed_at)
 
-        # The saved status only changes when a payment is recorded or reversed.
+    # The saved status only changes when a payment is recorded or reversed.
     # For an active loan, work it out for today (Philippine date) with the
     # same rule the payment page, the borrower page and the reports use.
     installment_statuses = {

@@ -211,7 +211,7 @@
         </div>
     </section>
 {% endif %}
-    
+
 <h2 class="h5 mt-4">Repayment schedule</h2>
 {% if loan.installments %}
     <div class="table-responsive">
@@ -232,7 +232,7 @@
                         <td>{{ item.due_date.strftime("%b %d, %Y") }}</td>
                         <td class="text-end">{{ "{:,.2f}".format(item.amount_due) }}</td>
                         <td class="text-end">{{ "{:,.2f}".format(item.amount_paid) }}</td>
-                                                <td>{{ installment_statuses[item.id] | title }}</td>
+                        <td>{{ installment_statuses[item.id] | title }}</td>
                     </tr>
                 {% endfor %}
             </tbody>

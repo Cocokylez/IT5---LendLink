@@ -15,7 +15,11 @@ from app.services.authorization_service import (
 )
 from app.services.datetime_utils import ph_today
 from app.services.installment_status import determine_installment_status
-from app.services.payment_service import DuplicatePaymentError, record_payment
+from app.services.payment_service import (
+    DuplicatePaymentError,
+    InactiveLoanPaymentError,
+    record_payment,
+)
 from app.services.payment_reversal_service import reverse_payment
 
 
@@ -102,11 +106,6 @@ def record(loan_id):
         abort(403)
 
     loan = owned_loan_or_404(loan_id)
-
-    if loan.status != "active":
-        flash("Payments can only be recorded for active loans.", "warning")
-        return redirect(url_for("payments.loan_detail", loan_id=loan_id))
-
     form = RecordPaymentForm()
 
     if form.validate_on_submit():
@@ -126,6 +125,9 @@ def record(loan_id):
             # The same form was sent again (double-click, retry, back button).
             flash("This payment was already recorded.", "info")
             return redirect(url_for("payments.loan_detail", loan_id=loan_id))
+        except InactiveLoanPaymentError as error:
+            flash(str(error), "warning")
+            return redirect(url_for("payments.loan_detail", loan_id=loan_id))
         except ValueError as error:
             flash(str(error), "danger")
             return render_template(
@@ -142,6 +144,10 @@ def record(loan_id):
             ), 500
 
         flash("Payment recorded successfully.", "success")
+        return redirect(url_for("payments.loan_detail", loan_id=loan_id))
+
+    if loan.status != "active":
+        flash("Payments can only be recorded for active loans.", "warning")
         return redirect(url_for("payments.loan_detail", loan_id=loan_id))
 
     if form.is_submitted() and (

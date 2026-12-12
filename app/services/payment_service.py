@@ -26,6 +26,10 @@ class DuplicatePaymentError(ValueError):
     """Raised when the same payment form is submitted more than once."""
 
 
+class InactiveLoanPaymentError(ValueError):
+    """Raised when a new payment is submitted for an inactive loan."""
+
+
 def payment_submission_key(loan_id: int, submission_token) -> str:
     """Turn a form's one-time token into the key saved with the payment."""
 
@@ -41,12 +45,23 @@ def payment_submission_key(loan_id: int, submission_token) -> str:
     ).hexdigest()
 
 
-def payment_already_recorded(submission_key: str) -> bool:
+def payment_already_recorded(submission_key: str, *, current=False) -> bool:
     """Return whether a payment with this submission key is saved."""
 
-    return db.session.scalar(
-        select(Payment.id).where(Payment.submission_key == submission_key)
-    ) is not None
+    query = select(Payment.id).where(Payment.submission_key == submission_key)
+    if current:
+        query = query.with_for_update()
+    return db.session.scalar(query) is not None
+
+
+def _raise_if_duplicate_after_loan_change(submission_key):
+    # Unlike a snapshot read, this sees a payment committed while we waited
+    # for the loan lock. Use it only when rejecting payment so a missing key
+    # cannot hold an index gap lock while we attempt an insert.
+    if submission_key is not None and payment_already_recorded(
+        submission_key, current=True
+    ):
+        raise DuplicatePaymentError("This payment has already been recorded.")
 
 
 def _is_duplicate_payment_error(error: IntegrityError) -> bool:
@@ -126,7 +141,8 @@ def record_payment(
                 )
 
         if loan.status != "active":
-            raise ValueError(
+            _raise_if_duplicate_after_loan_change(submission_key)
+            raise InactiveLoanPaymentError(
                 "Payments can only be recorded for active loans."
             )
 
@@ -190,6 +206,7 @@ def record_payment(
         )
 
         if payment_amount > outstanding:
+            _raise_if_duplicate_after_loan_change(submission_key)
             raise ValueError(
                 f"Payment exceeds the outstanding balance of {outstanding}."
             )

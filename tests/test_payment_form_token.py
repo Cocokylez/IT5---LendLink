@@ -1,7 +1,9 @@
 import re
 from decimal import Decimal
 
-from app.models import Installment, Payment, PaymentAllocation
+import pytest
+
+from app.models import Installment, Loan, Payment, PaymentAllocation
 
 # Reuse the sign-in helper from the payment route tests.
 from test_payments_routes import signed_in
@@ -57,10 +59,17 @@ def test_each_form_gets_its_own_token(app, active_loan):
     assert first != second
 
 
-def test_double_click_records_and_allocates_once(app, active_loan, session):
+@pytest.mark.parametrize(
+    ("amount", "loan_status", "allocation_count"),
+    [("400.00", "active", 1), ("3000.00", "completed", 3)],
+)
+def test_double_click_records_and_allocates_once(
+    app, active_loan, session, amount, loan_status, allocation_count
+):
     client = signed_in(app, active_loan["owner_user_id"])
     path = record_path(active_loan)
     data = payment_data(*payment_form_tokens(client, path))
+    data["amount"] = amount
 
     first = client.post(path, data=data, follow_redirects=True)
     second = client.post(path, data=data, follow_redirects=True)
@@ -68,9 +77,12 @@ def test_double_click_records_and_allocates_once(app, active_loan, session):
     assert "Payment recorded successfully." in first.text
     assert "This payment was already recorded." in second.text
 
-    assert session.query(Payment).count() == 1
-    assert session.query(PaymentAllocation).count() == 1
-    assert first_installment_paid(session, active_loan) == Decimal("400.00")
+    session.expire_all()
+    assert session.get(Loan, active_loan["loan_id"]).status == loan_status
+    assert session.query(Payment).one().amount == Decimal(amount)
+    allocations = session.query(PaymentAllocation).all()
+    assert len(allocations) == allocation_count
+    assert sum(allocation.amount for allocation in allocations) == Decimal(amount)
 
 
 def test_two_forms_with_the_same_amount_are_both_recorded(

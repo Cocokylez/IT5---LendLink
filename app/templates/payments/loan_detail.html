@@ -93,7 +93,7 @@
                                 <td>₱{{ "{:,.2f}".format(installment.amount_paid) }}</td>
                                 <td>₱{{ "{:,.2f}".format(installment.outstanding_balance) }}</td>
                                 <td>
-                                                                        {% set status = installment_statuses[installment.id] %}
+                                    {% set status = installment_statuses[installment.id] %}
                                     {% if status == "paid" %}
                                         <span class="badge bg-success">Paid</span>
                                     {% elif status == "overdue" %}

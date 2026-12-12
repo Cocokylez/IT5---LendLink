@@ -142,6 +142,25 @@ def test_copy_arriving_at_the_same_time_is_still_stopped(
     )
 
 
+@pytest.mark.parametrize("amount", ["2000.00", "3000.00"])
+def test_retry_detects_payment_missing_from_snapshot(
+    session, active_loan, monkeypatch, amount
+):
+    token = token_urlsafe(32)
+    pay(active_loan, token, amount)
+    lookup = payment_service.payment_already_recorded
+    monkeypatch.setattr(
+        payment_service,
+        "payment_already_recorded",
+        lambda key, *, current=False: current and lookup(key, current=True),
+    )
+
+    with pytest.raises(DuplicatePaymentError):
+        pay(active_loan, token, amount)
+
+    assert session.query(Payment).one().amount == Decimal(amount)
+
+
 @pytest.mark.parametrize(
     "original, expected",
     [
