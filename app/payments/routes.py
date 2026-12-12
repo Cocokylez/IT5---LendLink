@@ -1,3 +1,5 @@
+from secrets import token_urlsafe
+
 from flask import abort, flash, redirect, render_template, url_for
 from flask_login import current_user, login_required
 from sqlalchemy.exc import SQLAlchemyError
@@ -13,7 +15,7 @@ from app.services.authorization_service import (
 )
 from app.services.datetime_utils import ph_today
 from app.services.installment_status import determine_installment_status
-from app.services.payment_service import record_payment
+from app.services.payment_service import DuplicatePaymentError, record_payment
 from app.services.payment_reversal_service import reverse_payment
 
 
@@ -66,7 +68,7 @@ def loan_detail(loan_id):
 
     loan = owned_loan_or_404(loan_id)
 
-        # The saved status only changes when a payment is recorded or reversed.
+    # The saved status only changes when a payment is recorded or reversed.
     # For an active loan, work it out for today (Philippine date) with the
     # same rule the borrower page and the reports use.
     installment_statuses = {
@@ -116,9 +118,14 @@ def record(loan_id):
                 recorded_by_user_id=current_user.id,
                 reference_number=form.reference_number.data,
                 notes=form.notes.data,
+                submission_token=form.submission_token.data,
             )
         except PermissionError:
             abort(404)
+        except DuplicatePaymentError:
+            # The same form was sent again (double-click, retry, back button).
+            flash("This payment was already recorded.", "info")
+            return redirect(url_for("payments.loan_detail", loan_id=loan_id))
         except ValueError as error:
             flash(str(error), "danger")
             return render_template(
@@ -137,8 +144,16 @@ def record(loan_id):
         flash("Payment recorded successfully.", "success")
         return redirect(url_for("payments.loan_detail", loan_id=loan_id))
 
-    if form.is_submitted() and form.csrf_token.errors:
+    if form.is_submitted() and (
+        form.csrf_token.errors or form.submission_token.errors
+    ):
         flash("The form expired. Please try again.", "danger")
+
+    # A newly opened form, or one sent without a valid token, gets a fresh
+    # one-time token. A form sent back with an error keeps its token,
+    # because nothing was recorded.
+    if form.submission_token.errors or not form.submission_token.data:
+        form.submission_token.data = token_urlsafe(32)
 
     return render_template(
         "payments/record.html",

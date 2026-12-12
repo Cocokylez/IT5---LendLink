@@ -2,7 +2,7 @@ from decimal import Decimal
 from wtforms import BooleanField
 from wtforms.validators import DataRequired
 from flask_wtf import FlaskForm
-from wtforms import DateField, DecimalField, StringField, SubmitField, TextAreaField
+from wtforms import DateField, DecimalField, HiddenField, StringField, SubmitField, TextAreaField
 from wtforms.validators import (
     InputRequired,
     Length,
@@ -51,6 +51,13 @@ class RecordPaymentForm(FlaskForm):
     notes = TextAreaField(
         "Notes (optional)",
         validators=[Optional(), Length(max=2000)],
+    )
+
+    # One-time token for this copy of the form (the route fills it in).
+    # Sending the same form twice sends the same token, so the payment
+    # is recorded only once.
+    submission_token = HiddenField(
+        validators=[DataRequired(), Length(max=128)],
     )
 
     submit = SubmitField("Record payment")
